@@ -34,7 +34,7 @@ USER lectern
 ENV LECTERN_BIND=0.0.0.0:8080 \
     LECTERN_DB=/srv/lectern/db/lectern.sqlite \
     LECTERN_STORAGE_ROOT=/srv/lectern \
-    LECTERN_STATIC_DIR=/usr/local/share/lectern/web/dist \
+    LECTERN_STATIC_DIR=/usr/local/share/lectern/web \
     LECTERN_MAX_UPLOAD_BYTES=209715200
 
 EXPOSE 8080
