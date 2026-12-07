@@ -1,0 +1,56 @@
+[Unit]
+Description=Lectern upload validation worker
+Documentation=file:///srv/lectern/docs/administration.md
+After=network-online.target lectern-server.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/lectern worker
+User=lectern
+Group=lectern
+WorkingDirectory=/srv/lectern
+
+# One job at a time. The worker shares configuration names with the server so a single
+# environment file can drive both, but it never binds a port.
+EnvironmentFile=-/etc/lectern/lectern.env
+Environment=RUST_LOG=info
+Environment=LECTERN_DB=/srv/lectern/db/lectern.sqlite
+Environment=LECTERN_STORAGE_ROOT=/srv/lectern
+Environment=LECTERN_MAX_UPLOAD_BYTES=209715200
+
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+# The worker parses untrusted input, so it gets a tighter surface than the server: no
+# network at all after startup, no writable paths beyond staging and quarantine, and a
+# hard memory ceiling. This is process isolation, not a full sandbox; seccomp and
+# namespace isolation are Phase 9 work (docs/security.md §worker).
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+ReadWritePaths=/srv/lectern/staging /srv/lectern/quarantine /srv/lectern/published /srv/lectern/temporary /srv/lectern/db
+
+MemoryMax=1G
+TasksMax=64
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target

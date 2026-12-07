@@ -6,8 +6,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod admin;
 pub mod error;
+pub mod files;
 pub mod limits;
+pub mod range;
 pub mod routes;
 pub mod state;
 
@@ -24,6 +27,7 @@ pub fn app(state: AppState) -> Router {
         .route("/healthz", axum::routing::get(routes::healthz))
         .route("/readyz", axum::routing::get(routes::readyz))
         .merge(routes::api_router(state.clone()))
+        .merge(routes::admin_router(state.clone()))
         .fallback_service(ServeDir::new(static_dir))
         .layer(TraceLayer::new_for_http())
         .with_state(state)

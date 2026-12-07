@@ -1,0 +1,36 @@
+# Build:  docker compose up --build
+# Credentials come from .env (created by scripts/setup.sh), never from this file.
+services:
+  server:
+    build: .
+    image: lectern:local
+    env_file:
+      - .env
+    environment:
+      LECTERN_BIND: 0.0.0.0:8080
+      LECTERN_DB: /srv/lectern/db/lectern.sqlite
+      LECTERN_STORAGE_ROOT: /srv/lectern
+      LECTERN_STATIC_DIR: /srv/lectern/web/dist
+    ports:
+      # Loopback only: put Tailscale Funnel (or another TLS proxy) in front.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - lectern-data:/srv/lectern
+    restart: unless-stopped
+
+  worker:
+    image: lectern:local
+    depends_on:
+      - server
+    env_file:
+      - .env
+    environment:
+      LECTERN_DB: /srv/lectern/db/lectern.sqlite
+      LECTERN_STORAGE_ROOT: /srv/lectern
+    command: ["worker"]
+    volumes:
+      - lectern-data:/srv/lectern
+    restart: unless-stopped
+
+volumes:
+  lectern-data:

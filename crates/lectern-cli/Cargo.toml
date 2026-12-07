@@ -1,5 +1,6 @@
 [package]
 name = "lectern-cli"
+publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,8 +15,11 @@ workspace = true
 [dependencies]
 axum = { workspace = true }
 lectern-api = { workspace = true }
+lectern-backup = { workspace = true }
 lectern-core = { workspace = true }
 lectern-database = { workspace = true }
+lectern-storage = { workspace = true }
+lectern-worker = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }

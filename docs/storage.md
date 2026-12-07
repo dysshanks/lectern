@@ -1,8 +1,8 @@
 ---
 status: active
-phase: 3
+phase: 7
 updated: 2026-12-07
-evidence: crates/lectern-core/src/ids.rs
+evidence: crates/lectern-storage/src/lib.rs
 ---
 
 # Storage
@@ -61,8 +61,9 @@ When a second disk arrives: add a row per volume in the registry, copy content, 
 - Every file row carries a SHA-256 checksum and a byte count. The worker records the
   checksum when the upload is staged; publication requires the validated state, so a
   file cannot be published from an unverified byte stream (`S-11`).
-- Current generated shape: `bk_<zero-padded book id>` for seeded data, and a random key
-  for real uploads when the worker lands (Phase 7).
+- Current generated shape: `bk_{book_id:016x}` for uploads, derived from the row id at
+  insert time. Seeded rows use `bk_{id:08}`. Neither is client-supplied, and both satisfy
+  the `StorageKey` alphabet.
 
 ## 5. Capacity plan against the 500 GB budget (`C-1`)
 

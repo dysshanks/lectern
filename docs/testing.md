@@ -71,7 +71,7 @@ replaces another:
 | Keyset pagination over a random ordered set yields each element exactly once, in order | `lectern-database` |
 | Cursor encode/decode round-trips for arbitrary keys | `lectern-database` |
 | Page size is never exceeded regardless of requested limit | `lectern-api` |
-| Range header parsing yields a range within the file or a rejection | `lectern-http` |
+| Range header parsing yields a range within the file or a rejection | `lectern-api` |
 | Storage key generation never collides across arbitrary names | `lectern-storage` |
 | Cache capacity never exceeds its configured bound | `lectern-core` |
 | Publication state machine never transitions from `quarantined` to `published` | `lectern-worker` |
@@ -83,11 +83,11 @@ replaces another:
 Lean proves properties about a *specification*; it does not prove the Rust code
 matches it. Close that gap mechanically:
 
-1. Lean modules export a small executable conformance driver
-   (`formal/Conformance/Main.lean`) that emits JSON vectors: input, expected output.
-2. Vectors are committed under `formal/conformance/`.
-3. A Rust integration test loads each vector, runs the real implementation and diffs
-   the result.
+1. The Lean project exports a small executable conformance driver (`formal/Main.lean`)
+   that emits JSON vectors: input, expected output.
+2. Vectors are committed under `conformance/`.
+3. `crates/lectern-database/tests/conformance.rs` loads each vector, runs the real
+   implementation and diffs the result.
 4. Regenerating vectors is a documented command and the diff is reviewed — a silent
    change to expectations is a bug.
 
@@ -100,6 +100,11 @@ cache eviction order.
 
 - Targets: upload body handling, PDF structure validation, metadata extraction,
   range header parser, cursor decoding.
+- Implemented targets live in `fuzz/fuzz_targets/`: `range_header.rs`, `cursor.rs`,
+  `storage_key.rs`. They assert the documented invariants (range inside the file, no panic
+  on cursor decode, accepted key is a single safe component).
+- **No campaign has been run**: `cargo-fuzz` is not installed in this environment and no
+  corpus is committed. Treat the targets as prepared work, not as coverage.
 - Every discovered crash becomes a committed regression case before the fix.
 - Fuzz runs are time-boxed in CI (smoke) and longer locally (campaigns recorded in
   `docs/security.md`).

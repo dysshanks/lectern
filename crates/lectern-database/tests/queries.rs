@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use lectern_core::cursor::Cursor;
-use lectern_core::{BookId, StorageKey};
+use lectern_core::BookId;
 use lectern_database::queries::{
     journal_mode, CategoryInput, NewBook, SQL_AUTHOR_BOOKS_FIRST, SQL_BOOK_DETAIL,
     SQL_CATALOGUE_FIRST, SQL_CATALOGUE_NEXT, SQL_CATEGORY_BOOKS_FIRST, SQL_SEARCH_FIRST,
@@ -45,7 +45,7 @@ fn seed_books(titles: &[&str]) -> Vec<SeedBook> {
         .collect()
 }
 
-fn new_upload(title: &str, key: &str) -> NewBook {
+fn new_upload(title: &str) -> NewBook {
     NewBook {
         title: title.to_string(),
         subtitle: None,
@@ -57,13 +57,6 @@ fn new_upload(title: &str, key: &str) -> NewBook {
             slug: "computing".to_string(),
             name: "Computing".to_string(),
         }],
-        storage_key: StorageKey::new(key)
-            .expect("valid key")
-            .as_str()
-            .to_string(),
-        volume: "primary".to_string(),
-        sha256: "0".repeat(64),
-        bytes: 60_000_000,
     }
 }
 
@@ -115,7 +108,7 @@ async fn drafts_and_quarantined_books_are_invisible() {
         .await
         .expect("seed");
     let draft = db
-        .register_upload(new_upload("Secret Draft", "bk_secret01"))
+        .register_upload(new_upload("Secret Draft"))
         .await
         .expect("register");
 
@@ -131,7 +124,7 @@ async fn drafts_and_quarantined_books_are_invisible() {
 async fn publication_requires_validation_and_is_reversible() {
     let (db, _path) = open("publish");
     let id = db
-        .register_upload(new_upload("Typed Draft", "bk_typed01"))
+        .register_upload(new_upload("Typed Draft"))
         .await
         .expect("register");
 

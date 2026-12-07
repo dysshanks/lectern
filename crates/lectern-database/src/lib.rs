@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 pub use cache::BookCache;
 pub use error::DbError;
-pub use queries::{BookDetail, BookSummary, Page};
+pub use queries::{BookDetail, BookSummary, FileInfo, Job, MetadataPatch, NewBook, Page};
 pub use seed::SeedBook;
 
 use pool::ReadPool;
@@ -181,6 +181,94 @@ impl Database {
     pub async fn unpublish(&self, id: lectern_core::BookId) -> Result<(), DbError> {
         self.write
             .submit(move |conn| queries::unpublish(conn, id))
+            .await?;
+        self.cache.remove(id)?;
+        Ok(())
+    }
+
+    /// All published file rows, for a backup manifest.
+    pub async fn published_files(&self) -> Result<Vec<queries::FileInfo>, DbError> {
+        let read = Arc::clone(&self.read);
+        read.read(queries::published_files).await
+    }
+
+    /// Consistent database snapshot via `VACUUM INTO` (static SQL, bound destination).
+    /// Used by `lectern backup`; the destination must not exist.
+    pub async fn backup_to(&self, path: &std::path::Path) -> Result<(), DbError> {
+        let destination = path.to_string_lossy().into_owned();
+        self.write
+            .submit(move |conn| {
+                conn.execute("VACUUM INTO ?1", [destination])?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// File row for admin and worker decisions. Not cached: its state changes.
+    pub async fn file_info(
+        &self,
+        id: lectern_core::BookId,
+    ) -> Result<Option<queries::FileInfo>, DbError> {
+        let read = Arc::clone(&self.read);
+        read.read(move |conn| queries::file_info(conn, id)).await
+    }
+
+    /// Only a published file is visible to delivery, so quarantine stays private.
+    pub async fn published_file(
+        &self,
+        id: lectern_core::BookId,
+    ) -> Result<Option<queries::FileInfo>, DbError> {
+        let read = Arc::clone(&self.read);
+        read.read(move |conn| queries::published_file(conn, id))
+            .await
+    }
+
+    /// Records the uploaded byte count and queues validation.
+    pub async fn set_file_bytes(
+        &self,
+        id: lectern_core::BookId,
+        bytes: i64,
+    ) -> Result<(), DbError> {
+        self.write
+            .submit(move |conn| queries::set_file_bytes(conn, id, bytes))
+            .await
+    }
+
+    /// Records the worker's verdict: checksum, size and `validated` state.
+    pub async fn mark_file_verified(
+        &self,
+        id: lectern_core::BookId,
+        sha256: &str,
+        bytes: i64,
+    ) -> Result<(), DbError> {
+        let sha256 = sha256.to_string();
+        self.write
+            .submit(move |conn| queries::mark_file_verified(conn, id, &sha256, bytes))
+            .await
+    }
+
+    pub async fn claim_job(&self) -> Result<Option<queries::Job>, DbError> {
+        self.write.submit(queries::claim_job).await
+    }
+
+    pub async fn finish_job(&self, job_id: i64, error: Option<&str>) -> Result<(), DbError> {
+        let error = error.map(str::to_string);
+        self.write
+            .submit(move |conn| queries::finish_job(conn, job_id, error.as_deref()))
+            .await
+    }
+
+    pub async fn requeue_running(&self) -> Result<usize, DbError> {
+        self.write.submit(queries::requeue_running).await
+    }
+
+    pub async fn update_metadata(
+        &self,
+        id: lectern_core::BookId,
+        patch: queries::MetadataPatch,
+    ) -> Result<(), DbError> {
+        self.write
+            .submit(move |conn| queries::update_metadata(conn, id, &patch))
             .await?;
         self.cache.remove(id)?;
         Ok(())

@@ -1,5 +1,6 @@
 [package]
 name = "lectern-database"
+publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,6 +16,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 tokio = { workspace = true }
 
 [[bench]]

@@ -1,8 +1,8 @@
 ---
 status: active
-phase: 3
+phase: 7
 updated: 2026-12-07
-evidence: docs/benchmarks/results/BENCH-db-001.md
+evidence: docs/administration.md
 ---
 
 # Database design
@@ -36,6 +36,7 @@ Read connections add `query_only = ON`, so a read path cannot write even by acci
 | `book_categories` | Join | PK, `idx_book_categories_category (category_id, book_id)` |
 | `collections`, `collection_books` | Curated groupings (Phase 5 UI) | PK, cascade deletes |
 | `files` | One artefact per row: `storage_key` (unique), `volume`, `sha256`, `bytes`, `state` | unique `storage_key`, `idx_files_book` |
+| `jobs` | Validation queue: `book_id`, `state` (`pending`/`running`/`done`/`failed`), attempts, error, timestamps | `idx_jobs_state (state, id)`, partial unique `idx_jobs_book_open` |
 | `audit_log` | Every admin mutation with actor and timestamp | `idx_audit_book (book_id, at)` |
 | `schema_migrations` | Applied versions | PK `version` |
 
@@ -91,8 +92,10 @@ Keyset only (`N-8`, `L008`):
 
 ## 5. Write path
 
-`register_upload` → `mark_file_validated` → `publish` → (`unpublish`) — each one a single
-transaction in the writer thread.
+`register_upload` → (worker) `mark_file_verified` → `publish` → (`unpublish`) — each one a
+single transaction in the writer thread. `register_upload` and a re-upload also enqueue a
+`jobs` row; `claim_job` moves it to `running` in the same transaction that selects it, so
+two workers cannot take the same file.
 
 Publication requires the file row in `validated`, then updates the book, the file and
 `audit_log` in one transaction. A crash cannot leave a book published with an unvalidated
@@ -109,8 +112,8 @@ Published metadata is immutable (edits go through the writer, which invalidates 
 so no TTL is needed. Eviction is LRU by a tick counter with an O(capacity) scan for the
 victim: honest for a cache in the low thousands, and recorded here instead of hidden.
 
-The capacity invariant is unit-tested, and the Lean target `Cache/Capacity` (Phase 4) will
-state the same property formally.
+The capacity invariant is unit-tested and formally proved in `formal/Lectern/Cache.lean`
+(`capacity_preserved`).
 
 ## 7. Measured cost (dev workstation, warm cache, 10k books)
 
@@ -129,7 +132,7 @@ argument for `N-8`, measured rather than asserted.
 
 | Item | Owner | Note |
 | --- | --- | --- |
-| FTS5 full-text search | Phase 5 | Prefix search covers titles today; body text needs its own index and its own benchmark |
+| FTS5 full-text search | open | Prefix search covers titles; body text needs its own index and benchmark |
 | Page-size / cache-size sweep | Phase 8 | 4 KiB pages and defaults are untuned but measured as adequate |
 | PostgreSQL comparison | ADR-0003 revisit trigger | Only if write rate or multi-writer needs appear |
 | Read replica / multi-writer | out of scope | Single host (`C-4`) |

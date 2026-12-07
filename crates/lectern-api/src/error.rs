@@ -11,8 +11,21 @@ use serde::Serialize;
 #[derive(Debug)]
 pub enum ApiError {
     NotFound,
-    BadRequest { code: &'static str, message: String },
-    Overloaded { class: &'static str },
+    Unauthorized,
+    /// Admin surface disabled because no token is configured.
+    Unavailable,
+    Conflict(&'static str),
+    PayloadTooLarge {
+        limit: u64,
+    },
+    BadRequest {
+        code: &'static str,
+        message: String,
+    },
+    Overloaded {
+        class: &'static str,
+    },
+    Internal,
     Database(DbError),
     Config(ConfigError),
 }
@@ -60,7 +73,31 @@ impl IntoResponse for ApiError {
                 "not_found",
                 "the requested document does not exist".to_string(),
             ),
+            Self::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+                "a valid admin bearer token is required".to_string(),
+            ),
+            Self::Unavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "admin_disabled",
+                "the admin surface is disabled on this deployment".to_string(),
+            ),
+            Self::Conflict(message) => (StatusCode::CONFLICT, "conflict", message.to_string()),
+            Self::PayloadTooLarge { limit } => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "too_large",
+                format!("the upload exceeds the {limit} byte limit"),
+            ),
             Self::BadRequest { code, message } => (StatusCode::BAD_REQUEST, code, message),
+            Self::Internal => {
+                tracing::error!("internal failure");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "internal error".to_string(),
+                )
+            }
             Self::Overloaded { class } => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "overloaded",

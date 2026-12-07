@@ -11,8 +11,10 @@ User=lectern
 Group=lectern
 WorkingDirectory=/srv/lectern
 
-# Configuration is environment-only (docs/architecture.md §6). Values here are the
-# Phase 3 baseline from docs/performance-budget.md; change them with a measurement.
+# Configuration is environment-only (docs/architecture.md §6). Secrets live in
+# /etc/lectern/lectern.env (0600); the leading '-' makes the file optional so a
+# read-only deployment still starts, with admin disabled.
+EnvironmentFile=-/etc/lectern/lectern.env
 Environment=RUST_LOG=info
 Environment=LECTERN_BIND=127.0.0.1:8080
 Environment=LECTERN_DB=/srv/lectern/db/lectern.sqlite

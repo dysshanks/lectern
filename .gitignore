@@ -1,20 +1,44 @@
-# Build output
+# Rust / Cargo build output
 /target/
+**/target/
+
+# Project-local toolchains and compilers.
+# Reproducible from docs/formal-verification.md and docs/frontend.md §build; never committed.
+/tools/.elan/
+/tools/.tooling/
 /tools/.build/
+
+# Lean build artifacts
 /formal/.lake/
-/node_modules/
+**/.lake/
+*.olean
+*.ilean
+
+# Frontend build output (compiled from web/src by scripts/build-web.sh)
+/web/dist/
 /dist/
+/node_modules/
 
-# Local environment
-.env
-.env.local
-
-# Editor and OS noise
-.DS_Store
-*.swp
-
-# Local database and content (never committed)
+# Local runtime data: database, WAL sidecars, content roots
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.db
 /srv/
+/data/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editor and OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs and crash dumps
+*.log
+core
+core.*

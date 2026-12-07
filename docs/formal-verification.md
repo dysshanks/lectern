@@ -1,8 +1,8 @@
 ---
-status: draft
-phase: 0
+status: active
+phase: 4
 updated: 2026-12-07
-evidence: none
+evidence: conformance/pagination.json
 ---
 
 # Formal verification (Lean 4)
@@ -28,31 +28,22 @@ Everything else — implementation speed on real hardware — comes from benchma
 ```text
 formal/
 ├── lakefile.toml
-├── lean-toolchain              # pinned; toolchain upgrades are their own change
-├── Conformance/
-│   └── Main.lean               # emits JSON vectors for the Rust tests
+├── lean-toolchain              # pinned to leanprover/lean4:v4.36.0
+├── Lectern.lean                # root import
+├── Main.lean                   # conformance JSON emitter (`lake exe conformance`)
+├── sorry-allowlist.txt         # empty; check-sorry.sh enforces it
 └── Lectern/
-    ├── Search/
-    │   ├── Linear.lean         # reference implementation
-    │   ├── Binary.lean         # candidate
-    │   └── Correctness.lean    # equality of results
-    ├── Pagination/
-    │   ├── Cursor.lean
-    │   └── Invariants.lean
-    ├── Index/
-    │   ├── OrderedIndex.lean
-    │   └── Lookup.lean
-    ├── Cache/
-    │   ├── LRU.lean
-    │   └── Capacity.lean
-    ├── Storage/
-    │   ├── Allocation.lean
-    │   └── Publication.lean
-    └── Complexity/
-        ├── Model.lean
-        ├── SearchBounds.lean
-        └── SortingBounds.lean
+    ├── Basic.lean              # Entry, select, takeN, membership lemmas
+    ├── Pagination.lean         # page bounds, membership, disjointness
+    ├── Search.lean             # prefix soundness and completeness
+    ├── Cache.lean              # capacity under arbitrary inserts
+    ├── Storage.lean            # publication transition system
+    └── Complexity.lean         # linear-scan comparison bound
 ```
+
+The plan sketched one directory per family; the actual modules are one file each because
+the proofs are small and the directories added imports without clarity. The task IDs are
+unchanged.
 
 ## Proof targets
 
@@ -117,10 +108,10 @@ docstring immediately above it. Assumptions live in code, not in prose elsewhere
 
 ## Conformance with Rust
 
-1. `formal/Conformance/Main.lean` produces `formal/conformance/*.json`:
+1. `formal/Main.lean` produces `conformance/pagination.json`:
    `{ "case": "...", "input": ..., "expected": ... }`.
-2. `tests/integration/conformance.rs` reads each file and asserts the Rust
-   implementation matches.
+2. `crates/lectern-database/tests/conformance.rs` seeds real rows from the vector and
+   asserts the ids match. A mismatch is a Rust bug, not a vector to regenerate.
 3. Adding a vector requires regenerating and reviewing the diff.
 4. A Rust change that breaks conformance is a correctness bug, not a vector update.
 
@@ -128,7 +119,7 @@ docstring immediately above it. Assumptions live in code, not in prose elsewhere
 
 ```bash
 cd formal && lake build
-cd formal && lake exe conformance   # writes vectors
+cd formal && lake exe conformance > ../conformance/pagination.json
 bash ../scripts/check-sorry.sh
 ```
 
@@ -140,12 +131,21 @@ record, because a Lean upgrade can turn a slow proof into an unbearable one.
 Each proof target gets one row in this file's status table, updated when the theorem
 lands:
 
-| Target | Module | Status | Assumptions |
+| Target | Theorem / module | Status | Assumptions |
 | --- | --- | --- | --- |
-| noDuplicates | Pagination/Invariants | not started | ordered snapshot |
-| bounded | Pagination/Invariants | not started | configured page size |
-| lookupMatchesFilter | Index/Lookup | not started | unique keys |
-| capacity | Cache/Capacity | not started | — |
-| uniqueKey | Storage/Allocation | not started | generated IDs unique |
-| publishNeverExposesUnvalidated | Storage/Publication | not started | worker validates before transition |
-| binarySearchBound | Complexity/SearchBounds | not started | sorted, midpoint rule |
+| page bound | `pageOf_length_le` (Pagination) | proved | — |
+| page membership | `pageOf_mem` (Pagination) | proved | — |
+| cursor dominance | `pageOf_after` (Pagination) | proved | — |
+| noDuplicates | `pages_disjoint` (Pagination) | proved | the next cursor dominates the previous page (supplied by sorting) |
+| prefix soundness | `prefixSelect_sound` (Search) | proved | character-wise prefix |
+| prefix completeness | `prefixSelect_complete` (Search) | proved | character-wise prefix |
+| capacity | `capacity_preserved`, `insert_cap`, `insert_length_le` (Cache) | proved | initial cache within bound |
+| publishNeverExposesUnvalidated | `publish_requires_validated` (Storage) | proved | transition table is the whole API |
+| no direct publish | `no_direct_publish` (Storage) | proved | — |
+| unpublish reversible | `unpublish_returns_validated` (Storage) | proved | — |
+| linear scan bound | `linearComparisons_le_length` (Complexity) | proved | comparison-count model |
+| binarySearchBound | — | not started | sorted, midpoint rule |
+| sortingBound | — | not started | — |
+| keyset traversal bound | — | not started | — |
+| evictionOrder (LRU) | — | not started | eviction is modelled, order is not proved |
+| conformance coverage | `Main.lean` | pagination only | search/cache/storage vectors not emitted |

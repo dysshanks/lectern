@@ -4,9 +4,9 @@
 //! rather than queued (`S-8`). Queueing would convert overload into unbounded latency and
 //! memory growth, which is the failure this project explicitly wants to avoid.
 //!
-//! Known limitation, deliberate: the permit is released when the handler returns. For
-//! JSON responses that is the whole response; for streamed PDF bodies Phase 6 must attach
-//! the permit to the body so a slow reader keeps consuming its slot (`P6-T4`).
+//! Catalogue middleware releases its permit when the handler returns, which is the whole
+//! JSON response. PDF bodies attach the permit to the stream instead (see `files::file`),
+//! so a slow reader keeps consuming its slot (`P6-T4`).
 
 use std::sync::Arc;
 

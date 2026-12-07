@@ -58,5 +58,6 @@ that document need 5 GB of transfer: the link, not the CPU, decides when they fi
 
 `tailscale funnel 8080` exposes the local listener. The systemd unit and nftables rules in
 `infrastructure/` assume Funnel terminates TLS, so no certificate is managed on the VM.
+Setup, tailnet-only Serve, and client access: [tailscale.md](tailscale.md).
 If that assumption changes, ADR-0004's transfer comparison must be re-run: TLS placement
 decides whether a zero-copy path exists at all.

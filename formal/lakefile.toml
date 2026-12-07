@@ -1,0 +1,9 @@
+name = "lectern"
+defaultTargets = ["Lectern", "conformance"]
+
+[[lean_lib]]
+name = "Lectern"
+
+[[lean_exe]]
+name = "conformance"
+root = "Main"

@@ -8,7 +8,7 @@ use rusqlite::Connection;
 
 use crate::error::DbError;
 
-pub const MIGRATIONS: &[(u32, &str)] = &[(1, MIGRATION_001)];
+pub const MIGRATIONS: &[(u32, &str)] = &[(1, MIGRATION_001), (2, MIGRATION_002)];
 
 /// Publication state lives on the book, and the file that backs it, so "published" is a
 /// property of a validated artefact rather than a label someone set (`S-11`).
@@ -94,6 +94,23 @@ CREATE TABLE audit_log (
     detail  TEXT
 );
 CREATE INDEX idx_audit_book ON audit_log(book_id, at);
+"#;
+
+/// Upload validation queue. The partial unique index keeps at most one open job per
+/// document, so a retried upload cannot start two workers on the same file.
+const MIGRATION_002: &str = r#"
+CREATE TABLE jobs (
+    id          INTEGER PRIMARY KEY,
+    book_id     INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    state       TEXT    NOT NULL CHECK (state IN ('pending','running','done','failed')),
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    error       TEXT,
+    created_at  TEXT    NOT NULL,
+    started_at  TEXT,
+    finished_at TEXT
+);
+CREATE INDEX idx_jobs_state ON jobs(state, id);
+CREATE UNIQUE INDEX idx_jobs_book_open ON jobs(book_id) WHERE state IN ('pending','running');
 "#;
 
 /// Applies every migration that has not run yet. Idempotent.

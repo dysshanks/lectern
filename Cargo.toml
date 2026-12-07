@@ -5,6 +5,9 @@ members = [
     "crates/lectern-database",
     "crates/lectern-api",
     "crates/lectern-cli",
+    "crates/lectern-storage",
+    "crates/lectern-worker",
+    "crates/lectern-backup",
 ]
 
 [workspace.package]
@@ -17,11 +20,17 @@ rust-version = "1.82"
 lectern-core = { path = "crates/lectern-core" }
 lectern-database = { path = "crates/lectern-database" }
 lectern-api = { path = "crates/lectern-api" }
+lectern-storage = { path = "crates/lectern-storage" }
+lectern-worker = { path = "crates/lectern-worker" }
+lectern-backup = { path = "crates/lectern-backup" }
 
+async-stream = "0.3"
 axum = "0.8.9"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 thiserror = "2"
 tokio = { version = "1.54", features = [
     "rt-multi-thread",

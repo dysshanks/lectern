@@ -1,0 +1,156 @@
+:root {
+  color-scheme: light dark;
+  --ink: #1d1b19;
+  --paper: #fbf8f3;
+  --muted: #6b645c;
+  --rule: #ddd5c9;
+  --accent: #7a3e1d;
+  font-family: ui-serif, Georgia, "Times New Roman", serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid var(--rule);
+}
+
+.brand {
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+header form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+input[type="search"] {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  min-width: 15rem;
+}
+
+button,
+.button {
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+main {
+  padding: clamp(1rem, 4vw, 3rem);
+  max-width: 62rem;
+  margin: 0 auto;
+}
+
+#status {
+  color: var(--muted);
+  min-height: 1.5em;
+}
+
+.books {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  border-top: 1px solid var(--rule);
+}
+
+.books li {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.65rem 0;
+}
+
+.books a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.books a:hover,
+.books a:focus {
+  text-decoration: underline;
+}
+
+.pager {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.meta,
+.subtitle {
+  color: var(--muted);
+}
+
+.description {
+  max-width: 42rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.reader {
+  padding: 1rem;
+  text-align: center;
+}
+
+#page {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+
+.reader-controls {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #efeae2;
+    --paper: #191715;
+    --muted: #a39a8f;
+    --rule: #38332d;
+    --accent: #c8773f;
+  }
+}

@@ -1,8 +1,8 @@
 ---
 status: draft
-phase: 0
+phase: 9
 updated: 2026-12-07
-evidence: none
+evidence: docs/gates/phase-9.md
 ---
 
 # Requirement register
@@ -14,48 +14,51 @@ supposed to be doing the work. Verification methods are defined in
 Status values: `open` (not started), `met` (proven by linked evidence),
 `blocked` (reason given), `dropped` (reason given, human-approved).
 
-## Status after Phase 3 (2026-12-07)
+## Status after Phase 9 (2026-12-07)
 
 | ID | Status | Evidence |
 | --- | --- | --- |
 | C-1…C-7 | unchanged | capacity arithmetic in `docs/storage.md` §5: 10,000 books at 200 MB does not fit 290 GB |
 | P-1 | met | catalogue listing, deterministic ordering, pagination test |
 | P-2 | met (title prefix) | prefix search; author and category listings; FTS5 deferred to Phase 5 |
-| P-3 | met (API) | book detail endpoint; UI in Phase 5 |
-| P-4 | open | Phase 6 |
-| P-5…P-8 | open | Phase 7 |
+| P-3 | met | detail endpoint + `web/src/book.ts` |
+| P-4 | met (server + reader); no browser run | `/api/files/{id}`, PDF.js reader |
+| P-5…P-8 | met | bearer auth, streamed upload, metadata patch, publish/unpublish tests |
 | P-9 | met | drafts invisible by id, listing and search |
 | P-10 | open | tables exist, no route |
 | P-11 | met | author and category listing tests |
-| P-12 | open | Phase 7 |
+| P-12 | open | worker validates only; no metadata extraction, covers or thumbnails |
 | N-1 | partial | SQL cost measured (30 µs/page); no HTTP load test yet |
-| N-2, N-3, N-5 | open | Phase 6 |
-| N-4 | partial | budgets and caps defined; RSS not yet measured under load |
-| N-6 | open | Phase 8 |
-| N-7 | open | Phase 7/8 |
+| N-2 | partial | loopback TTFB p99 4.52 ms at 50 concurrent; not through the tunnel |
+| N-3 | open | link capacity not measured; loopback only |
+| N-5 | open | CPU per MB not measured |
+| N-4 | partial | 18,080 KiB peak with ten 200 MB streams on loopback; no load test |
+| N-6 | open | no load test run |
+| N-7 | open | worker exists; A/B latency not measured |
 | N-8 | met | keyset only; benchmark |
-| N-9 | met by absence | no PDF path exists yet; enforced by L006 |
-| N-10 | met (catalogue) | semaphore, 503 + Retry-After test; transfer class reserved |
+| N-9 | met | 64 KiB streamed chunks; `L006` forbids whole-file reads |
+| N-10 | met (catalogue + transfers) | two semaphores; 503 + Retry-After test; permit held by the body |
 | S-1 | met | `forbid(unsafe_code)` in every crate |
-| S-2, S-3 | partial | dependency log written; `cargo deny`/`audit` in Phase 9 |
-| S-4 | met (type) | `StorageKey` traversal tests; file serving in Phase 6 |
-| S-5 | open | Phase 6 |
-| S-6 | open | Phase 7 |
+| S-2, S-3 | met (local) | `cargo deny` clean; `cargo audit` 0 vulnerabilities; CI wiring open |
+| S-4 | met | `StorageKey` traversal tests; delivery resolves only by book id |
+| S-5 | met | range matrix (9 cases) + 206/416 integration test |
+| S-6 | partial | worker process + limits; no seccomp/namespaces |
 | S-7 | partial | nftables + loopback bind written, not applied to a host |
 | S-8 | met | bounded queues, 503 test |
-| S-9 | open | Phase 7 |
-| S-10 | partial | storage keys and checksums in schema; verification policy in Phase 6 |
+| S-9 | met | admin middleware; 401/401/503 tests |
+| S-10 | partial | SHA-256 recorded at validation and used as `ETag`; no read-time re-hash |
 | S-11 | met | publication transaction + test |
-| S-12 | met by absence | no body buffering exists yet; L006 guards file reads |
+| S-12 | met | uploads and downloads stream in bounded chunks |
 | S-13 | met | short reads, no transaction across a request |
-| S-14, S-15 | open | Phases 7 and 9 |
-| V-1…V-3 | open | Phase 4 |
+| S-14 | met | `Content-Length` + counted stream + staging cleanup |
+| S-15 | open | fuzz targets added; no campaign run |
+| V-1…V-3 | met (pagination) | `lake build`, sorry audit, conformance test |
 | V-4 | partial | deterministic unit tests; `proptest` not yet added |
 | V-5 | partial | publication state machine tested; fuzzing in Phase 9 |
-| V-6 | open | Phase 8 |
+| V-6 | open | no 25–500 user load test |
 | V-7 | met | every performance claim links a benchmark record |
-| O-1 | partial | unit written, not installed |
-| O-2 | open | Phase 9 |
+| O-1 | partial | server and worker units written, not installed |
+| O-2 | partial | verified backup/restore + tests; no clean-VM timed restore |
 | O-3 | open | documented expansion path, no second volume |
 | O-4 | partial | structured logs + health/ready; no metrics export |
 | O-5 | met | SIGTERM smoke test, exit 0 |

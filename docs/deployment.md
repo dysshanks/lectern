@@ -11,6 +11,10 @@ Phase 1 delivers the host shape and the service definition. It has **not** been 
 on the target Proxmox host from this repository — treat every command as a runbook to
 follow, not as a record of a completed deployment.
 
+Container and NixOS alternatives are documented in [setup.md](setup.md); the Proxmox LXC
+path is [proxmox-ct.md](proxmox-ct.md). The Dockerfile, Compose file, flake and
+`scripts/install.sh` are written but have not been built/evaluated/run on a real host here.
+
 ## 1. VM specification
 
 | Setting | Value |
@@ -52,9 +56,20 @@ install -m 0755 target/release/lectern /usr/local/bin/lectern
 
 ```bash
 install -m 0644 infrastructure/systemd/lectern-server.service /etc/systemd/system/
+install -m 0644 infrastructure/systemd/lectern-worker.service /etc/systemd/system/
+
+# Secrets are not committed to the units. Create this file as root, mode 0600, and let
+# both units read it via EnvironmentFile=-/etc/lectern/lectern.env.
+install -d -m 0750 /etc/lectern
+cat > /etc/lectern/lectern.env <<'EOF'
+LECTERN_ADMIN_TOKEN=replace-with-at-least-16-characters
+LECTERN_MAX_UPLOAD_BYTES=209715200
+EOF
+chmod 0600 /etc/lectern/lectern.env
+
 systemctl daemon-reload
-systemctl enable --now lectern-server
-systemctl status lectern-server --no-pager
+systemctl enable --now lectern-server lectern-worker
+systemctl status lectern-server lectern-worker --no-pager
 ```
 
 The unit is hardened (`ProtectSystem=strict`, `MemoryDenyWriteExecute`, `NoNewPrivileges`,
@@ -74,6 +89,9 @@ There is deliberately no public port 80/443 rule: Funnel owns the public entry a
 forwards over the tailnet. `tests` cannot verify this from inside the VM — verification is
 an external `curl` against the funnel hostname, recorded in `docs/network.md`.
 
+Full setup, the private Serve alternative, and how readers/admins connect from other
+machines: [tailscale.md](tailscale.md).
+
 ## 6. Verification checklist (Gate 1, and again after every deploy)
 
 | Check | Command | Expected |
@@ -87,12 +105,16 @@ an external `curl` against the funnel hostname, recorded in `docs/network.md`.
 | Reboot survival | `reboot`, wait, re-check | healthy without manual steps |
 | Database on local disk | `df /srv/lectern/db`, `mount` | local ext4, not network |
 | WAL mode | `sqlite3 /srv/lectern/db/lectern.sqlite 'PRAGMA journal_mode;'` | `wal` |
+| Admin fails closed | `curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/admin/uploads` | `401`, or `503` when no token is configured |
+| Worker idle | `systemctl is-active lectern-worker` | `active` |
 
 ## 7. Not yet deployed
 
 | Artefact | Owner |
 | --- | --- |
-| `lectern-worker` unit (sandboxing, no network, timeouts) | Phase 7 |
-| Frontend assets in `/srv/lectern/web` | Phase 5 |
-| Backup timer and restore drill | Phase 9 |
+| Backup timer and restore drill | Timer/service units exist and the installer enables them; no timer has run on a host, and off-host copy + clean-VM restore are still manual |
 | Metrics export and alerting | Phase 8 |
+| Seccomp/namespace sandbox for the worker | Phase 9 |
+
+The worker unit is installed above but has never run on the target host, and the frontend
+build has not been copied to `/srv/lectern/web` in a deployment.

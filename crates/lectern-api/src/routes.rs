@@ -4,14 +4,16 @@
 //! complex belongs in the database crate where it can be tested without HTTP.
 
 use axum::extract::{Path, Query, State};
-use axum::routing::get;
+use axum::routing::{get, patch, post, put};
 use axum::{middleware, Json, Router};
 use lectern_core::cursor::Cursor;
 use lectern_core::{BookId, Config};
 use lectern_database::{BookSummary, Page};
 use serde::{Deserialize, Serialize};
 
+use crate::admin;
 use crate::error::ApiError;
+use crate::files;
 use crate::limits;
 use crate::state::AppState;
 
@@ -45,6 +47,25 @@ pub fn api_router(state: AppState) -> Router<AppState> {
             state.limits,
             limits::catalogue,
         ))
+        // Delivery has its own limit, held by the response body, not by this middleware.
+        .route("/api/files/{id}", get(files::file))
+}
+
+/// Admin routes. The middleware fails closed when no token is configured.
+pub fn admin_router(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/api/admin/uploads", post(admin::create_upload))
+        .route(
+            "/api/admin/uploads/{id}/content",
+            put(admin::upload_content),
+        )
+        .route("/api/admin/books/{id}", patch(admin::patch_book))
+        .route("/api/admin/books/{id}/publish", post(admin::publish_book))
+        .route(
+            "/api/admin/books/{id}/unpublish",
+            post(admin::unpublish_book),
+        )
+        .layer(middleware::from_fn_with_state(state, admin::require_admin))
 }
 
 pub async fn healthz() -> Json<Health> {

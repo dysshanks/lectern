@@ -1,0 +1,17 @@
+[package]
+name = "lectern-backup"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+lectern-core = { workspace = true }
+lectern-database = { workspace = true }
+lectern-storage = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }

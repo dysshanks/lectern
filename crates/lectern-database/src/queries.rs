@@ -134,10 +134,6 @@ pub struct NewBook {
     pub page_count: Option<i64>,
     pub authors: Vec<String>,
     pub categories: Vec<CategoryInput>,
-    pub storage_key: String,
-    pub volume: String,
-    pub sha256: String,
-    pub bytes: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -364,9 +360,8 @@ pub(crate) fn ensure_category(conn: &Connection, slug: &str, name: &str) -> Resu
 }
 
 /// Registers an upload as `quarantined`: metadata exists, nothing is public (`P-9`).
+/// The storage key is generated here from the row id, never supplied by a client.
 pub fn insert_upload(conn: &mut Connection, book: &NewBook) -> Result<BookId, DbError> {
-    let key = lectern_core::StorageKey::new(book.storage_key.clone())
-        .map_err(|_| DbError::InvalidTransition(0))?;
     let tx = conn.transaction()?;
 
     let id: i64 = {
@@ -404,16 +399,23 @@ pub fn insert_upload(conn: &mut Connection, book: &NewBook) -> Result<BookId, Db
         )?;
     }
 
+    let key = format!("bk_{id:016x}");
     tx.execute(
         "INSERT INTO files (book_id, storage_key, volume, sha256, bytes, state, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, 'quarantined', strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
-        params![id, key.as_str(), book.volume, book.sha256, book.bytes],
+         VALUES (?1, ?2, 'primary', '', 0, 'quarantined', strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+        params![id, key],
+    )?;
+
+    tx.execute(
+        "INSERT INTO jobs (book_id, state, created_at)
+         VALUES (?1, 'pending', strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+        [id],
     )?;
 
     tx.execute(
         "INSERT INTO audit_log (at, actor, action, book_id, detail)
          VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'), 'system', 'register_upload', ?1, ?2)",
-        params![id, key.as_str()],
+        params![id, key],
     )?;
 
     tx.commit()?;
@@ -543,4 +545,212 @@ pub(crate) fn insert_published_row(
 pub fn journal_mode(conn: &Connection) -> Result<String, DbError> {
     let mode = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
     Ok(mode)
+}
+
+/// A file row as delivery and publication need it. `sha256` is empty until validation.
+#[derive(Debug, Clone, Serialize)]
+pub struct FileInfo {
+    pub book_id: i64,
+    pub storage_key: String,
+    pub volume: String,
+    pub sha256: String,
+    pub bytes: i64,
+    pub state: String,
+}
+
+fn map_file(row: &Row<'_>) -> rusqlite::Result<FileInfo> {
+    Ok(FileInfo {
+        book_id: row.get(0)?,
+        storage_key: row.get(1)?,
+        volume: row.get(2)?,
+        sha256: row.get(3)?,
+        bytes: row.get(4)?,
+        state: row.get(5)?,
+    })
+}
+
+pub fn file_info(conn: &Connection, id: BookId) -> Result<Option<FileInfo>, DbError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT book_id, storage_key, volume, sha256, bytes, state
+           FROM files WHERE book_id = ?1",
+    )?;
+    Ok(stmt.query_row([id.get()], map_file).optional()?)
+}
+
+/// Every published artefact, for backup manifests. Ordered by book id so a manifest diff
+/// stays readable.
+pub fn published_files(conn: &Connection) -> Result<Vec<FileInfo>, DbError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT book_id, storage_key, volume, sha256, bytes, state
+           FROM files WHERE state = 'published' ORDER BY book_id",
+    )?;
+    let rows = stmt.query_map([], map_file)?;
+    let mut files = Vec::new();
+    for row in rows {
+        files.push(row?);
+    }
+    Ok(files)
+}
+
+/// Only a published file may be served, which is what keeps quarantined bytes private.
+pub fn published_file(conn: &Connection, id: BookId) -> Result<Option<FileInfo>, DbError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT book_id, storage_key, volume, sha256, bytes, state
+           FROM files WHERE book_id = ?1 AND state = 'published'",
+    )?;
+    Ok(stmt.query_row([id.get()], map_file).optional()?)
+}
+
+/// Records the byte count of a completed upload and queues validation.
+/// Re-uploading a quarantined file is allowed and re-queues it.
+pub fn set_file_bytes(conn: &mut Connection, id: BookId, bytes: i64) -> Result<(), DbError> {
+    let tx = conn.transaction()?;
+    let changed = tx.execute(
+        "UPDATE files SET bytes = ?2, sha256 = '' WHERE book_id = ?1 AND state = 'quarantined'",
+        params![id.get(), bytes],
+    )?;
+    if changed != 1 {
+        return Err(DbError::InvalidTransition(id.get()));
+    }
+    tx.execute(
+        "INSERT INTO jobs (book_id, state, created_at)
+         SELECT ?1, 'pending', strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE book_id = ?1 AND state IN ('pending','running'))",
+        [id.get()],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The worker's verdict. Checksum and byte count are those actually read from disk.
+pub fn mark_file_verified(
+    conn: &mut Connection,
+    id: BookId,
+    sha256: &str,
+    bytes: i64,
+) -> Result<(), DbError> {
+    let changed = conn.execute(
+        "UPDATE files SET sha256 = ?2, bytes = ?3, state = 'validated'
+          WHERE book_id = ?1 AND state = 'quarantined'",
+        params![id.get(), sha256, bytes],
+    )?;
+    if changed != 1 {
+        return Err(DbError::InvalidTransition(id.get()));
+    }
+    Ok(())
+}
+
+/// One queued job. The id is the queue row, not the document.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Job {
+    pub id: i64,
+    pub book_id: i64,
+}
+
+/// Claims the oldest pending job, or `None` when the queue is empty. The claim and the
+/// state change happen in one transaction so two workers cannot take the same row.
+pub fn claim_job(conn: &mut Connection) -> Result<Option<Job>, DbError> {
+    let tx = conn.transaction()?;
+    let job: Option<Job> = tx
+        .query_row(
+            "SELECT id, book_id FROM jobs WHERE state = 'pending' ORDER BY id LIMIT 1",
+            [],
+            |row| {
+                Ok(Job {
+                    id: row.get(0)?,
+                    book_id: row.get(1)?,
+                })
+            },
+        )
+        .optional()?;
+    if let Some(job) = job {
+        tx.execute(
+            "UPDATE jobs SET state = 'running', attempts = attempts + 1,
+                    started_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+              WHERE id = ?1 AND state = 'pending'",
+            [job.id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(job)
+}
+
+/// Marks a claimed job done or failed. A vanished job is reported, not ignored.
+pub fn finish_job(conn: &mut Connection, job_id: i64, error: Option<&str>) -> Result<(), DbError> {
+    let changed = match error {
+        Some(message) => conn.execute(
+            "UPDATE jobs SET state = 'failed', error = ?2,
+                    finished_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+              WHERE id = ?1 AND state = 'running'",
+            params![job_id, message],
+        )?,
+        None => conn.execute(
+            "UPDATE jobs SET state = 'done', error = NULL,
+                    finished_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+              WHERE id = ?1 AND state = 'running'",
+            [job_id],
+        )?,
+    };
+    if changed != 1 {
+        return Err(DbError::InvalidTransition(job_id));
+    }
+    Ok(())
+}
+
+/// Returns jobs abandoned by a killed worker to the queue. Called once at worker start.
+pub fn requeue_running(conn: &mut Connection) -> Result<usize, DbError> {
+    Ok(conn.execute(
+        "UPDATE jobs SET state = 'pending', started_at = NULL WHERE state = 'running'",
+        [],
+    )?)
+}
+
+/// Metadata changes from the admin surface. `None` means "leave unchanged"; a title also
+/// recomputes the keyset sort key, so pagination stays consistent.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct MetadataPatch {
+    pub title: Option<String>,
+    pub subtitle: Option<String>,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    pub page_count: Option<i64>,
+}
+
+pub fn update_metadata(
+    conn: &mut Connection,
+    id: BookId,
+    patch: &MetadataPatch,
+) -> Result<(), DbError> {
+    let sort = patch.title.as_deref().map(sort_title);
+    let tx = conn.transaction()?;
+    let changed = tx.execute(
+        "UPDATE books SET
+             title      = COALESCE(?2, title),
+             sort_title = COALESCE(?3, sort_title),
+             subtitle   = COALESCE(?4, subtitle),
+             description = COALESCE(?5, description),
+             language   = COALESCE(?6, language),
+             page_count = COALESCE(?7, page_count),
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ?1 AND state != 'published'",
+        params![
+            id.get(),
+            patch.title,
+            sort,
+            patch.subtitle,
+            patch.description,
+            patch.language,
+            patch.page_count
+        ],
+    )?;
+    if changed != 1 {
+        return Err(DbError::NotFound(id.get()));
+    }
+    tx.execute(
+        "INSERT INTO audit_log (at, actor, action, book_id, detail)
+         VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'), 'admin', 'update_metadata', ?1, NULL)",
+        [id.get()],
+    )?;
+    tx.commit()?;
+    Ok(())
 }

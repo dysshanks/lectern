@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lectern — catalogue</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/">Lectern</a>
+      <form id="search-form" role="search">
+        <label class="visually-hidden" for="q">Search titles</label>
+        <input id="q" name="q" type="search" placeholder="Search titles…" autocomplete="off" />
+        <button type="submit">Search</button>
+      </form>
+    </header>
+    <main>
+      <p id="status" role="status" aria-live="polite"></p>
+      <ol id="books" class="books"></ol>
+      <nav class="pager" aria-label="Catalogue pages">
+        <button id="prev" type="button" disabled>Previous</button>
+        <button id="next" type="button" disabled>Next</button>
+      </nav>
+    </main>
+    <script type="module" src="/dist/catalogue.js"></script>
+  </body>
+</html>

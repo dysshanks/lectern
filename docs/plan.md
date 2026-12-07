@@ -1,8 +1,8 @@
 ---
 status: draft
-phase: 0
+phase: 9
 updated: 2026-12-07
-evidence: none
+evidence: docs/gates/phase-9.md
 ---
 
 # Implementation plan
@@ -22,7 +22,12 @@ Legend: `→` deliverable, `⊘` blocked by, `✔` gate condition.
 | 1 | artefacts complete, host execution not run | `docs/gates/phase-1.md`; unit, nftables and runbook written, nothing installed |
 | 2 | implemented and verified | `docs/gates/phase-2.md`; 31 tests, clippy clean, smoke test, SIGTERM drain |
 | 3 | implemented and verified | `docs/gates/phase-3.md`; plans captured, keyset benchmark, WAL and publication tests |
-| 4 | not started | Phase 4 is where the Lean project begins |
+| 4 | implemented; conformance vector committed | `docs/gates/phase-4.md`; `lake build` clean, no `sorry`, Rust matches the pagination vector |
+| 5 | pages and build complete; no-JS and browser checks not met | `docs/gates/phase-5.md`; `scripts/build-web.sh` passes |
+| 6 | delivery implemented; benchmarks not run | `docs/gates/phase-6.md`; range/ETag/416 matrix passes |
+| 7 | admin and worker implemented; sandbox partial | `docs/gates/phase-7.md`; upload → validate → publish → serve tested |
+| 8 | delivery benchmarked on loopback; load test not run | `docs/gates/phase-8.md`; `BENCH-pdf-001` |
+| 9 | audits and backup implemented; fuzzing, clean-VM restore and external review not run | `docs/gates/phase-9.md`; `deny.toml`, `crates/lectern-backup` |
 
 The phase order was waived once, at the user's instruction, to implement through Phase 3
 before the Phase 0 gate was signed. Gate records state that explicitly.
@@ -125,12 +130,12 @@ numbers; crash/recovery test passes.
 | ID | Task | Deliverable |
 | --- | --- | --- |
 | P4-T1 | Lean project bootstrap per [formal-verification.md](formal-verification.md); CI builds all modules. | `formal/` |
-| P4-T2 | Search correctness: ordered index lookup equals reference linear filter; prefix completeness; sort and dedupe properties. | `formal/Lectern/Search/*` |
-| P4-T3 | Pagination: cursor monotonicity, no duplicates, no gaps under a fixed snapshot, bounded page size, termination. | `formal/Lectern/Pagination/*` |
-| P4-T4 | Cache: capacity invariant and eviction correctness. | `formal/Lectern/Cache/*` |
-| P4-T5 | Storage/publication: unique storage-key mapping, no exposure of unvalidated file, monotone publish state machine. | `formal/Lectern/Storage/*` |
-| P4-T6 | Complexity: comparison-count bounds for linear and binary search, sorting bound, keyset traversal bound — with stated assumptions. | `formal/Lectern/Complexity/*` |
-| P4-T7 | Conformance harness: Lean-emitted golden vectors consumed by Rust tests (`V-3`). | `formal/conformance/` + `tests/integration/conformance.rs` |
+| P4-T2 | Search correctness: ordered index lookup equals reference linear filter; prefix completeness; sort and dedupe properties. | `formal/Lectern/Search.lean` |
+| P4-T3 | Pagination: cursor monotonicity, no duplicates, no gaps under a fixed snapshot, bounded page size, termination. | `formal/Lectern/Pagination.lean` |
+| P4-T4 | Cache: capacity invariant and eviction correctness. | `formal/Lectern/Cache.lean` |
+| P4-T5 | Storage/publication: unique storage-key mapping, no exposure of unvalidated file, monotone publish state machine. | `formal/Lectern/Storage.lean` |
+| P4-T6 | Complexity: comparison-count bounds for linear and binary search, sorting bound, keyset traversal bound — with stated assumptions. | `formal/Lectern/Complexity.lean` |
+| P4-T7 | Conformance harness: Lean-emitted golden vectors consumed by Rust tests (`V-3`). | `formal/Main.lean`, `conformance/`, `crates/lectern-database/tests/conformance.rs` |
 | P4-T8 | `sorry` audit script wired into CI with an explicit allowlist file and justification per entry. | `scripts/check-sorry.sh` |
 
 ✔ **Gate 4:** `lake build` clean; zero `sorry` outside the justified allowlist;

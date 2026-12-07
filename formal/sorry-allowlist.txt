@@ -1,0 +1,5 @@
+# Justified `sorry` entries. Format:
+#   <module>:<theorem> — <reason> — <task ID that removes it>
+#
+# Empty on purpose: every theorem in formal/ is proved. An entry here is a debt with an
+# owning task, reviewed like code.

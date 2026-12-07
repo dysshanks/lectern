@@ -1,8 +1,8 @@
 ---
 status: active
-phase: 3
+phase: 9
 updated: 2026-12-07
-evidence: Cargo.lock
+evidence: deny.toml
 ---
 
 # Dependency log
@@ -10,9 +10,8 @@ evidence: Cargo.lock
 Policy: every dependency needs a reason, and the reason must be better than "it was
 convenient". Add an entry in the same change as the dependency (`AGENTS.md` rule 3).
 
-Resolved tree: 204 entries (normal dependencies, whole workspace), 10 direct crates.
-Licences below are as declared by the crates; `cargo deny` will verify them mechanically in
-Phase 9 (`S-2`).
+Resolved tree: recorded in `Cargo.lock`; 11 direct runtime crates below. Licences are as
+declared by the crates; `cargo deny` will verify them mechanically in Phase 9 (`S-2`).
 
 ## Direct dependencies
 
@@ -26,12 +25,17 @@ Phase 9 (`S-2`).
 | `thiserror` | 2.0.21 | core, database, cli | Derive `Error` for typed errors | no | no | MIT/Apache-2.0 | Partially: manual `Display` impls, not worth it |
 | `tracing` | 0.1.44 | api, cli | Structured logging | no | no | MIT | No |
 | `tracing-subscriber` | 0.3.23 | cli | Log filtering and formatting | no | no | MIT | No |
+| `async-stream` | 0.3.6 | api | Bounded byte generator for PDF bodies | no | no | MIT | Partially: hand-written `Stream` state machines are harder to review |
+| `futures-util` | 0.3.34 | api | `StreamExt` for the upload body; no runtime pulled in | no | no | MIT/Apache-2.0 | No: `StreamExt` is part of the ecosystem contract |
+| `sha2` | 0.10.9 | worker | SHA-256 of uploaded bytes | no | no | MIT/Apache-2.0 | No: a hash implementation is not something to hand-roll |
 
 Dev-only: `tower` (0.5, `ServiceExt::oneshot` for router tests), `serde_json` (parsing test
-responses). Never compiled into the production binary.
+responses and conformance vectors). Never compiled into the production binary.
 
-Internal crates are path dependencies (`lectern-core`, `lectern-database`, `lectern-api`),
-not published packages.
+Internal crates are path dependencies (`lectern-core`, `lectern-database`, `lectern-api`,
+`lectern-storage`, `lectern-worker`, `lectern-backup`). They set `publish = false`, which
+is both accurate and what lets `cargo deny` treat their unversioned path dependencies as
+internal rather than wildcards.
 
 ## The one native dependency
 
@@ -62,6 +66,7 @@ binary. This is deliberate:
 | --- | --- |
 | `Cargo.lock` committed and pinned | yes |
 | Unsafe usage inventoried | yes (above); `cargo geiger` run deferred to Phase 9 |
-| `cargo deny` (advisories, licences, bans, sources) | Phase 9 (`S-2`) |
-| `cargo audit` in CI | Phase 9 (`S-3`) |
-| Licence compatibility review | Phase 9; declared licences above are all permissive |
+| `cargo deny` (advisories, licences, bans, sources) | clean on 2026-12-07 (`advisories ok, bans ok, licenses ok, sources ok`); config in `deny.toml` |
+| `cargo audit` | 0 vulnerabilities, 107 crates, RustSec database 2026-12-07 |
+| Licence compatibility review | met locally by `cargo deny`; every direct licence is permissive |
+| CI wiring for the audits | open; both commands are documented in `docs/setup.md` and the gate |

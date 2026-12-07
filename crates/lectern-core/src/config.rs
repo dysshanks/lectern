@@ -43,6 +43,13 @@ pub struct Config {
     pub page_size_max: u32,
     /// Bounded metadata cache entries (`N-4`).
     pub cache_capacity: usize,
+    /// Bearer token for the admin surface. `None` disables admin routes entirely.
+    pub admin_token: Option<String>,
+    /// Optional admin password, accepted as the bearer credential instead of a token.
+    /// Exactly one of `admin_token` / `admin_password` may be set.
+    pub admin_password: Option<String>,
+    /// Hard ceiling for a single upload, enforced before and during the byte stream.
+    pub max_upload_bytes: u64,
 }
 
 impl Config {
@@ -63,6 +70,9 @@ impl Config {
             page_size: env_or("LECTERN_PAGE_SIZE", 25)?,
             page_size_max: env_or("LECTERN_PAGE_SIZE_MAX", 100)?,
             cache_capacity: env_or("LECTERN_CACHE_CAPACITY", 2048)?,
+            admin_token: env_string_opt("LECTERN_ADMIN_TOKEN"),
+            admin_password: env_string_opt("LECTERN_ADMIN_PASSWORD"),
+            max_upload_bytes: env_or("LECTERN_MAX_UPLOAD_BYTES", 200 * 1024 * 1024)?,
         };
         config.validate()?;
         Ok(config)
@@ -107,12 +117,41 @@ impl Config {
                 "cache_capacity must be at least 1".into(),
             ));
         }
+        if self.max_upload_bytes == 0 || self.max_upload_bytes > 2 * 1024 * 1024 * 1024 {
+            return Err(ConfigError::Invalid(format!(
+                "max_upload_bytes must be 1..=2147483648, got {}",
+                self.max_upload_bytes
+            )));
+        }
+        if let Some(token) = self.admin_token.as_deref() {
+            if token.len() < 16 {
+                return Err(ConfigError::Invalid(
+                    "admin_token must be at least 16 characters when set".into(),
+                ));
+            }
+        }
+        if let Some(password) = self.admin_password.as_deref() {
+            if password.len() < 12 {
+                return Err(ConfigError::Invalid(
+                    "admin_password must be at least 12 characters when set".into(),
+                ));
+            }
+        }
+        if self.admin_token.is_some() && self.admin_password.is_some() {
+            return Err(ConfigError::Invalid(
+                "set only one of LECTERN_ADMIN_TOKEN and LECTERN_ADMIN_PASSWORD".into(),
+            ));
+        }
         Ok(())
     }
 }
 
 fn env_string(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+fn env_string_opt(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|value| !value.is_empty())
 }
 
 fn parse_addr(value: &str) -> SocketAddr {
@@ -153,6 +192,9 @@ mod tests {
             page_size: 20,
             page_size_max: 100,
             cache_capacity: 64,
+            admin_token: Some("0123456789abcdef".to_string()),
+            admin_password: None,
+            max_upload_bytes: 1024,
         }
     }
 
