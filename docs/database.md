@@ -108,8 +108,8 @@ not require re-running the validation pipeline. That is a deliberate choice, tes
 ## 6. Cache
 
 `BookCache` holds `Arc<BookDetail>` for published books, bounded by `LECTERN_CACHE_CAPACITY`.
-Published metadata is immutable (edits go through the writer, which invalidates the entry),
-so no TTL is needed. Eviction is LRU by a tick counter with an O(capacity) scan for the
+Published metadata is treated as immutable between writes; every edit goes through the
+writer, which removes the cached entry, so no TTL is needed. Eviction is LRU by a tick counter with an O(capacity) scan for the
 victim: honest for a cache in the low thousands, and recorded here instead of hidden.
 
 The capacity invariant is unit-tested and formally proved in `formal/Lectern/Cache.lean`

@@ -7,7 +7,7 @@ evidence: crates/lectern-api/src/admin.rs
 
 # Administration and worker
 
-Single operator, API only. There is no admin UI: the surface is five JSON/byte routes on
+Single operator, API only. There is no admin UI: the surface is seven JSON/byte routes on
 the same listener, protected by a bearer token, and they are unreachable when the token is
 not configured.
 
@@ -32,7 +32,9 @@ time. Rules:
 | --- | --- | --- |
 | `POST` | `/api/admin/uploads` | Create metadata; returns `{book_id, upload_url, max_bytes}` |
 | `PUT` | `/api/admin/uploads/{id}/content` | Stream the PDF body; `202` on success |
-| `PATCH` | `/api/admin/books/{id}` | Edit metadata before publication |
+| `GET` | `/api/admin/books` | List every book, including unpublished; keyset paginated |
+| `GET` | `/api/admin/books/{id}` | Full metadata for any state, including authors and categories |
+| `PATCH` | `/api/admin/books/{id}` | Edit metadata and replace authors/categories |
 | `POST` | `/api/admin/books/{id}/publish` | Move validated bytes to `published/` and publish |
 | `POST` | `/api/admin/books/{id}/unpublish` | Retract to `unpublished`; bytes stay in place |
 
@@ -99,10 +101,17 @@ file is moved back. A book cannot become visible while its bytes are still in qu
 
 ## 5. Metadata edits and unpublish
 
-`PATCH` accepts partial metadata; `NULL` fields mean "unchanged". A new title recomputes
-`sort_title` in the same statement, so keyset order stays consistent. Editing is refused
-once the book is published (`WHERE state != 'published'`, `404` otherwise); unpublish first,
-edit, republish.
+`PATCH` accepts partial metadata; omitted or `null` fields mean "unchanged". A new title
+recomputes `sort_title` in the same statement, so keyset order stays consistent. Edits are
+allowed in every state, including published, and invalidate the cached published detail.
+
+`authors` and `categories` are replacement lists: when present, they replace the current
+relations in the same transaction. `[]` clears the list; omitting the field leaves it alone.
+Validation rejects more than 16 of either, empty/overlong author names, invalid category
+slugs, and category names longer than 256 characters.
+
+`page_count` cannot be negative. Unpublishing remains available when the bytes should stop
+being served; metadata-only corrections do not require it.
 
 Every mutation writes an `audit_log` row (register, publish, unpublish, metadata update).
 There is no endpoint to read the audit log yet; it is inspected with `sqlite3`.

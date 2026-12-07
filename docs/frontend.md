@@ -15,7 +15,7 @@ static file.
 | --- | --- | --- |
 | `web/index.html` | `catalogue.ts` | Listing, title search, previous/next cursors |
 | `web/book.html` | `book.ts` | Detail: title, authors, categories, language, pages, description, read link |
-| `web/reader.html` | `reader.ts` | PDF.js canvas reader with page controls and arrow keys |
+| `web/reader.html` | `reader.ts` | PDF.js responsive one/two-page canvas reader with page controls and arrow keys |
 
 `web/src/api.ts` holds the fetch helper, the shared types and the small DOM helpers.
 Nothing else is shared, which is the point: each page can be read in one sitting.
@@ -93,6 +93,11 @@ static, served once per client and cached by the browser.
 The reader requests the document through `/api/files/{id}` and lets PDF.js issue range
 requests. It never fetches the whole file into a JavaScript `ArrayBuffer` first — that
 would defeat the server-side streaming budget (`N-9`).
+
+At viewports of 900 px or wider the reader shows two facing pages and advances by spreads;
+below that it shows one page. The spread is fit to the available width with a 1.4× cap, and
+resizing re-renders at the new size. Renders are serialized, so a resize or rapid page
+change cannot paint an older page over a newer one.
 
 ## 6. Not done
 

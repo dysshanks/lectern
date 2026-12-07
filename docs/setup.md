@@ -25,11 +25,14 @@ overwrites an existing credential file.
 
 ## 0. Get the source (all paths)
 
+Run the commands in this guide from a root shell. The Proxmox host and container consoles
+already are root; on a normal machine, switch with `su -`.
+
 Install Git, then clone the repository and stay at its root for the commands below:
 
 ```bash
 # Debian / Ubuntu / Proxmox
-sudo apt-get update && sudo apt-get install -y git
+apt-get update && apt-get install -y git
 
 git clone https://github.com/dysshanks/lectern.git
 cd lectern
@@ -54,32 +57,36 @@ Docker is **not** installed by `scripts/setup.sh`. Install Docker Engine and the
 plugin from Docker's apt repository on the host:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/debian/gpg \
+apt-get update
+apt-get install -y ca-certificates curl
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg \
   -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
 
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] \
 https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+  | tee /etc/apt/sources.list.d/docker.list >/dev/null
 
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io \
   docker-buildx-plugin docker-compose-plugin
-sudo systemctl enable --now docker
+systemctl enable --now docker
 ```
 
-Verify, then allow your user to run Compose without `sudo` (the `docker` group is
-root-equivalent — only add trusted accounts):
+Verify the daemon:
 
 ```bash
-sudo docker run --rm hello-world
-sudo usermod -aG docker "$USER"
-newgrp docker
+docker run --rm hello-world
 docker compose version
 docker info
+```
+
+Compose now works as root. To use it from a non-root account, add that account to the
+root-equivalent `docker` group, then start a new login session:
+
+```bash
+usermod -aG docker your-user
 ```
 
 On Ubuntu, use `linux/ubuntu` for **both** the GPG key URL and the repository URL. On a

@@ -4,7 +4,7 @@
 //! complex belongs in the database crate where it can be tested without HTTP.
 
 use axum::extract::{Path, Query, State};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{get, post, put};
 use axum::{middleware, Json, Router};
 use lectern_core::cursor::Cursor;
 use lectern_core::{BookId, Config};
@@ -59,7 +59,11 @@ pub fn admin_router(state: AppState) -> Router<AppState> {
             "/api/admin/uploads/{id}/content",
             put(admin::upload_content),
         )
-        .route("/api/admin/books/{id}", patch(admin::patch_book))
+        .route("/api/admin/books", get(admin::list_books))
+        .route(
+            "/api/admin/books/{id}",
+            get(admin::get_book).patch(admin::patch_book),
+        )
         .route("/api/admin/books/{id}/publish", post(admin::publish_book))
         .route(
             "/api/admin/books/{id}/unpublish",
@@ -152,7 +156,10 @@ async fn category_books(
     Ok(Json(state.db.category_books(&slug, cursor, limit).await?))
 }
 
-fn page_params(config: &Config, query: PageQuery) -> Result<(u32, Option<Cursor>), ApiError> {
+pub(crate) fn page_params(
+    config: &Config,
+    query: PageQuery,
+) -> Result<(u32, Option<Cursor>), ApiError> {
     let limit = query.limit.unwrap_or(config.page_size);
     if limit == 0 || limit > config.page_size_max {
         return Err(ApiError::bad_request(

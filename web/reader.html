@@ -17,7 +17,10 @@
     <main>
       <p id="status" role="status" aria-live="polite"></p>
       <div class="reader">
-        <canvas id="page" role="img" aria-label="Document page"></canvas>
+        <div id="reader-pages" class="reader-pages">
+          <canvas id="page" role="img" aria-label="Document page"></canvas>
+          <canvas id="page2" role="img" aria-label="Document page" hidden></canvas>
+        </div>
         <div class="reader-controls">
           <button id="prev" type="button" disabled>Previous</button>
           <span> page <span id="page-number">1</span> / <span id="page-count">?</span> </span>

@@ -10,7 +10,7 @@
 //! before writing a single byte.
 
 use axum::body::Body;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
@@ -19,10 +19,12 @@ use axum::Json;
 use futures_util::StreamExt;
 use lectern_core::ids::{BookId, StorageKey};
 use lectern_database::queries::{CategoryInput, MetadataPatch, NewBook};
+use lectern_database::{AdminBookDetail, AdminBookSummary, Page};
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
 use crate::error::ApiError;
+use crate::routes::{page_params, PageQuery};
 use crate::state::AppState;
 
 /// Constant-time comparison for the bearer token. Length is not secret here: the token is
@@ -101,6 +103,14 @@ fn validated_id(raw: i64) -> Result<BookId, ApiError> {
     BookId::new(raw).map_err(|_| ApiError::NotFound)
 }
 
+fn valid_category_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 64
+        && slug
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 pub async fn create_upload(
     State(state): State<AppState>,
     Json(body): Json<NewUpload>,
@@ -119,13 +129,7 @@ pub async fn create_upload(
         ));
     }
     for category in &body.categories {
-        let slug = category.slug.as_str();
-        if slug.is_empty()
-            || slug.len() > 64
-            || !slug
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
+        if !valid_category_slug(category.slug.as_str()) {
             return Err(ApiError::bad_request(
                 "invalid_category",
                 "category slug must be 1..=64 [a-z0-9_-]",
@@ -232,20 +236,95 @@ pub async fn upload_content(
     Ok(StatusCode::ACCEPTED)
 }
 
+/// Lists every book, including drafts and quarantined uploads. Cursor pagination uses the
+/// same `(sort_title, id)` ordering as the public catalogue, so page traversal is stable
+/// while metadata is edited.
+pub async fn list_books(
+    State(state): State<AppState>,
+    Query(query): Query<PageQuery>,
+) -> Result<Json<Page<AdminBookSummary>>, ApiError> {
+    let (limit, cursor) = page_params(&state.config, query)?;
+    Ok(Json(state.db.admin_books(cursor, limit).await?))
+}
+
+pub async fn get_book(
+    State(state): State<AppState>,
+    Path(raw_id): Path<i64>,
+) -> Result<Json<AdminBookDetail>, ApiError> {
+    let id = validated_id(raw_id)?;
+    let detail = state.db.admin_book(id).await?.ok_or(ApiError::NotFound)?;
+    Ok(Json(detail))
+}
+
 pub async fn patch_book(
     State(state): State<AppState>,
     Path(raw_id): Path<i64>,
-    Json(patch): Json<MetadataPatch>,
+    Json(mut patch): Json<MetadataPatch>,
 ) -> Result<StatusCode, ApiError> {
     let id = validated_id(raw_id)?;
-    if let Some(title) = patch.title.as_deref() {
-        if title.trim().is_empty() || title.chars().count() > 512 {
+
+    if let Some(title) = patch.title.as_mut() {
+        let trimmed = title.trim().to_string();
+        if trimmed.is_empty() || trimmed.chars().count() > 512 {
             return Err(ApiError::bad_request(
                 "invalid_title",
                 "title must be 1..=512 characters",
             ));
         }
+        *title = trimmed;
     }
+
+    if patch.page_count.is_some_and(|count| count < 0) {
+        return Err(ApiError::bad_request(
+            "invalid_page_count",
+            "page_count cannot be negative",
+        ));
+    }
+
+    if let Some(authors) = patch.authors.as_mut() {
+        if authors.len() > 16 {
+            return Err(ApiError::bad_request(
+                "too_many_authors",
+                "at most 16 authors are accepted",
+            ));
+        }
+        for author in authors.iter_mut() {
+            let trimmed = author.trim().to_string();
+            if trimmed.is_empty() || trimmed.chars().count() > 256 {
+                return Err(ApiError::bad_request(
+                    "invalid_author",
+                    "author names must be 1..=256 characters",
+                ));
+            }
+            *author = trimmed;
+        }
+    }
+
+    if let Some(categories) = patch.categories.as_mut() {
+        if categories.len() > 16 {
+            return Err(ApiError::bad_request(
+                "too_many_categories",
+                "at most 16 categories are accepted",
+            ));
+        }
+        for category in categories.iter_mut() {
+            category.slug = category.slug.trim().to_string();
+            category.name = category.name.trim().to_string();
+            if !valid_category_slug(&category.slug) {
+                return Err(ApiError::bad_request(
+                    "invalid_category",
+                    "category slug must be 1..=64 [a-z0-9_-]",
+                ));
+            }
+            if category.name.is_empty() || category.name.chars().count() > 256 {
+                return Err(ApiError::bad_request(
+                    "invalid_category",
+                    "category names must be 1..=256 characters",
+                ));
+            }
+        }
+    }
+
     state.db.update_metadata(id, patch).await?;
     Ok(StatusCode::NO_CONTENT)
 }

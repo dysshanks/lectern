@@ -24,10 +24,13 @@ credential separates them.
 
 ## 2. Install and authenticate on the server
 
+Run these commands as root on the server; the Proxmox host and container consoles already
+are root.
+
 If you used the installer, rerun it with Tailscale (it keeps the existing credential):
 
 ```bash
-sudo /path/to/lectern/scripts/install.sh \
+/path/to/lectern/scripts/install.sh \
   --binary /opt/lectern/target/release/lectern \
   --with-tailscale
 ```
@@ -36,8 +39,8 @@ Manual install on Debian/Ubuntu:
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
-sudo systemctl enable --now tailscaled
-sudo tailscale up
+systemctl enable --now tailscaled
+tailscale up
 ```
 
 `tailscale up` prints a login URL. Open it, sign in to the account that owns the tailnet,
@@ -67,8 +70,8 @@ the service; the first certificate can take a minute.
 ### Public: Funnel
 
 ```bash
-sudo tailscale funnel --bg 8080
-sudo tailscale funnel status
+tailscale funnel --bg 8080
+tailscale funnel status
 ```
 
 The status output contains the public URL, normally:
@@ -86,8 +89,8 @@ still be 8080. `--bg` keeps the mapping after you log out.
 Use this when the library is only for your tailnet and should not have a public URL:
 
 ```bash
-sudo tailscale serve --bg 8080
-sudo tailscale serve status
+tailscale serve --bg 8080
+tailscale serve status
 ```
 
 Tailnet members then use `https://lectern.tailnet-name.ts.net` with Tailscale connected.
@@ -110,8 +113,8 @@ the server or the same LAN, to prove the public path.
 ### Tailnet readers (Serve)
 
 1. In the admin console, invite the reader under **Users → Invite external users**.
-2. They install Tailscale from <https://tailscale.com/download> (or, on Linux:
-   `curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`).
+2. They install Tailscale from <https://tailscale.com/download> (or, on Linux, run
+   `curl -fsSL https://tailscale.com/install.sh | sh` and `tailscale up` as root).
 3. They sign in, accept the invite/share, and confirm `tailscale status` lists `lectern`.
 4. They open `https://lectern.tailnet-name.ts.net` while Tailscale is connected.
 

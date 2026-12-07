@@ -25,20 +25,21 @@ record states its own gaps; per-requirement status is in
 Install Git and Rust stable (1.88+), then clone the repository:
 
 ```bash
-# Debian/Ubuntu — skip if `git --version` already works
-sudo apt-get update && sudo apt-get install -y git
+# Debian/Ubuntu, as root — skip if `git --version` already works
+apt-get update && apt-get install -y git
 
 git clone https://github.com/dysshanks/lectern.git
 cd lectern
 ```
 
+Package installs above assume a root shell; on a normal account, switch with `su -`.
 macOS: `xcode-select --install` (or `brew install git`). Windows: install
 [Git for Windows](https://git-scm.com/download/win) and use Git Bash. All remaining
 commands run from the repository root; full prerequisites are in
 [docs/setup.md](docs/setup.md) §0.
 
 ```bash
-cargo test --workspace                 # 59 tests
+cargo test --workspace                 # 62 tests
 cargo clippy --workspace --all-targets -- -D warnings
 bash scripts/lint.sh                   # policy lints (+ fmt/clippy when a workspace exists)
 bash scripts/lint-selftest.sh          # proves every rule still fires
@@ -72,6 +73,7 @@ cargo run -p lectern-cli -- backup --to /tmp/lectern-backup
 | `GET /api/authors/{id}/books`, `/api/categories/{slug}/books` | paginated listings |
 | `GET /api/files/{id}` | published PDF: ranges, ETag/304, `206`/`416` |
 | `POST /api/admin/uploads`, `PUT …/{id}/content` | admin metadata then streamed bytes |
+| `GET /api/admin/books`, `GET …/{id}` | list/inspect all books, including unpublished |
 | `PATCH /api/admin/books/{id}`, `POST …/{id}/publish`, `…/unpublish` | metadata, publication |
 
 ## Layout

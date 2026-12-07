@@ -18,7 +18,7 @@ evidence: crates/lectern-api/tests/api.rs
 | 5 | Worker: claims one job, validates signature/trailer/size, records SHA-256 | `lectern-worker`; three worker integration tests | pass |
 | 6 | Publication requires `validated`; unpublish is reversible | `publish_book`, `publication_requires_validation_and_is_reversible` | pass |
 | 7 | Published file served; quarantine and unpublished return `404` | `upload_validate_publish_serves_the_file` | pass |
-| 8 | Metadata editing before publication; audit row written | `update_metadata`, `metadata_patch_applies_before_publication` | pass |
+| 8 | Metadata and author/category editing in any state; audit row written | `update_metadata`, `admin_patch_replaces_authors_and_categories`, `published_metadata_can_be_edited` | pass |
 | 9 | No half-published record when publication fails | file moved first, moved back on database failure | pass by construction, not injected |
 | 10 | Worker sandbox: resource limits, no network, no script execution | systemd unit with `PrivateNetwork`, `MemoryMax`; no seccomp/namespace isolation | **partial** |
 | 11 | Kill the worker mid-publish; corrupt a file; verify recovery | — | **not run** |

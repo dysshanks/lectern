@@ -130,11 +130,24 @@ main {
   text-align: center;
 }
 
-#page {
+.reader-pages {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+}
+
+#page,
+#page2 {
   max-width: 100%;
   height: auto;
   border: 1px solid var(--rule);
   background: #fff;
+}
+
+#page2[hidden] {
+  display: none;
 }
 
 .reader-controls {

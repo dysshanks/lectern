@@ -261,6 +261,16 @@ fn admin_request(method: &str, uri: &str, body: Body) -> Request<Body> {
         .expect("request")
 }
 
+fn admin_json_request(method: &str, uri: &str, body: Body) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", format!("Bearer {ADMIN_TOKEN}"))
+        .header("content-type", "application/json")
+        .body(body)
+        .expect("request")
+}
+
 async fn create_upload(app: Router, title: &str) -> i64 {
     let request = Request::builder()
         .method("POST")
@@ -614,4 +624,105 @@ async fn metadata_patch_applies_before_publication() {
     let (status, body) = get(fixture.app, &format!("/api/books/{id}")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["title"], "New title");
+}
+
+#[tokio::test]
+async fn admin_can_list_and_inspect_unpublished_books() {
+    let fixture = fixture("admin-list", 0, 8).await;
+    let id = create_upload(fixture.app.clone(), "Draft").await;
+
+    let (status, _, _) = send(
+        fixture.app.clone(),
+        Request::builder()
+            .uri("/api/admin/books")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _, body) = send(
+        fixture.app.clone(),
+        admin_request("GET", "/api/admin/books?limit=10", Body::empty()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let page: Value = serde_json::from_slice(&body).expect("admin page");
+    assert_eq!(page["items"][0]["id"].as_i64(), Some(id));
+    assert_eq!(page["items"][0]["state"], "quarantined");
+
+    let (status, _, body) = send(
+        fixture.app.clone(),
+        admin_request("GET", &format!("/api/admin/books/{id}"), Body::empty()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let detail: Value = serde_json::from_slice(&body).expect("admin detail");
+    assert_eq!(detail["id"].as_i64(), Some(id));
+    assert_eq!(detail["state"], "quarantined");
+    assert_eq!(detail["authors"], serde_json::json!([]));
+    assert_eq!(detail["categories"], serde_json::json!([]));
+
+    let (status, _) = get(fixture.app, &format!("/api/books/{id}")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn admin_patch_replaces_authors_and_categories() {
+    let fixture = fixture("admin-relations", 0, 8).await;
+    let id = create_upload(fixture.app.clone(), "Draft").await;
+
+    let (status, _, _) = send(
+        fixture.app.clone(),
+        admin_json_request(
+            "PATCH",
+            &format!("/api/admin/books/{id}"),
+            Body::from(
+                r#"{"title":"  Renamed  ","authors":["Grace Hopper","Ada Lovelace"],"categories":[{"slug":"computing","name":"Computing"}]}"#,
+            ),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, _, body) = send(
+        fixture.app.clone(),
+        admin_request("GET", &format!("/api/admin/books/{id}"), Body::empty()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let detail: Value = serde_json::from_slice(&body).expect("admin detail");
+    assert_eq!(detail["title"], "Renamed");
+    assert_eq!(detail["authors"][0]["name"], "Grace Hopper");
+    assert_eq!(detail["authors"][1]["name"], "Ada Lovelace");
+    assert_eq!(detail["categories"][0]["slug"], "computing");
+
+    let (status, _) = get(fixture.app, &format!("/api/books/{id}")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn published_metadata_can_be_edited() {
+    let fixture = fixture("admin-published-edit", 0, 8).await;
+    let id = published_document(&fixture, PDF_BYTES).await;
+
+    let (status, _, _) = send(
+        fixture.app.clone(),
+        admin_json_request(
+            "PATCH",
+            &format!("/api/admin/books/{id}"),
+            Body::from(
+                r#"{"title":"Corrected","authors":["Grace Hopper"],"categories":[{"slug":"history","name":"History"}]}"#,
+            ),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, body) = get(fixture.app, &format!("/api/books/{id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["title"], "Corrected");
+    assert_eq!(body["authors"].as_array().expect("authors").len(), 1);
+    assert_eq!(body["authors"][0]["name"], "Grace Hopper");
+    assert_eq!(body["categories"][0]["slug"], "history");
 }

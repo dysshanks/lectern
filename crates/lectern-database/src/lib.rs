@@ -27,7 +27,10 @@ use std::sync::Arc;
 
 pub use cache::BookCache;
 pub use error::DbError;
-pub use queries::{BookDetail, BookSummary, FileInfo, Job, MetadataPatch, NewBook, Page};
+pub use queries::{
+    AdminBookDetail, AdminBookSummary, BookDetail, BookSummary, FileInfo, Job, MetadataPatch,
+    NewBook, Page,
+};
 pub use seed::SeedBook;
 
 use pool::ReadPool;
@@ -109,6 +112,28 @@ impl Database {
             queries::search_page(conn, &normalized, &upper, cursor.as_ref(), limit)
         })
         .await
+    }
+
+    /// Every book, including drafts and quarantined uploads, for the admin surface.
+    pub async fn admin_books(
+        &self,
+        cursor: Option<lectern_core::Cursor>,
+        limit: u32,
+    ) -> Result<Page<queries::AdminBookSummary>, DbError> {
+        let read = Arc::clone(&self.read);
+        read.read(move |conn| queries::admin_books_page(conn, cursor.as_ref(), limit))
+            .await
+    }
+
+    /// Full admin detail for any book state. Published detail keeps using the cache; this
+    /// path deliberately does not, because drafts and quarantined rows are not cacheable.
+    pub async fn admin_book(
+        &self,
+        id: lectern_core::BookId,
+    ) -> Result<Option<queries::AdminBookDetail>, DbError> {
+        let read = Arc::clone(&self.read);
+        read.read(move |conn| queries::admin_book_detail(conn, id))
+            .await
     }
 
     pub async fn book(&self, id: lectern_core::BookId) -> Result<Option<Arc<BookDetail>>, DbError> {

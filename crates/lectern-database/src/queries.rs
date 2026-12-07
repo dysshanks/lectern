@@ -40,6 +40,21 @@ WHERE state = 'published' AND sort_title >= ?1 AND sort_title < ?2 \
 ORDER BY sort_title, id \
 LIMIT ?5";
 
+pub const SQL_ADMIN_BOOKS_FIRST: &str = "\
+SELECT id, title, sort_title, state, updated_at FROM books \
+ORDER BY sort_title, id \
+LIMIT ?1";
+
+pub const SQL_ADMIN_BOOKS_NEXT: &str = "\
+SELECT id, title, sort_title, state, updated_at FROM books \
+WHERE (sort_title, id) > (?1, ?2) \
+ORDER BY sort_title, id \
+LIMIT ?3";
+
+pub const SQL_ADMIN_BOOK_DETAIL: &str = "\
+SELECT id, title, sort_title, subtitle, description, language, page_count, cover_key, state, published_at, created_at, updated_at \
+FROM books WHERE id = ?1";
+
 pub const SQL_BOOK_DETAIL: &str = "\
 SELECT id, title, sort_title, subtitle, description, language, page_count, cover_key, published_at \
 FROM books WHERE id = ?1 AND state = 'published'";
@@ -88,6 +103,15 @@ pub struct BookSummary {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct AdminBookSummary {
+    pub id: i64,
+    pub title: String,
+    pub sort_title: String,
+    pub state: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct AuthorRef {
     pub id: i64,
     pub name: String,
@@ -116,6 +140,24 @@ pub struct BookDetail {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct AdminBookDetail {
+    pub id: i64,
+    pub title: String,
+    pub sort_title: String,
+    pub subtitle: Option<String>,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    pub page_count: Option<i64>,
+    pub cover_key: Option<String>,
+    pub state: String,
+    pub published_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub authors: Vec<AuthorRef>,
+    pub categories: Vec<CategoryRef>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Page<T> {
     pub items: Vec<T>,
     /// Present only when another page exists; encoding happens here so clients never see
@@ -136,7 +178,7 @@ pub struct NewBook {
     pub categories: Vec<CategoryInput>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct CategoryInput {
     pub slug: String,
     pub name: String,
@@ -159,9 +201,48 @@ fn collect(stmt: &mut Statement<'_>, params: &[&dyn ToSql]) -> Result<Vec<BookSu
     Ok(out)
 }
 
+fn map_admin_summary(row: &Row<'_>) -> rusqlite::Result<AdminBookSummary> {
+    Ok(AdminBookSummary {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        sort_title: row.get(2)?,
+        state: row.get(3)?,
+        updated_at: row.get(4)?,
+    })
+}
+
+fn collect_admin(
+    stmt: &mut Statement<'_>,
+    params: &[&dyn ToSql],
+) -> Result<Vec<AdminBookSummary>, DbError> {
+    let rows = stmt.query_map(params, map_admin_summary)?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
 /// Turns an over-fetched row set into a page: the extra row decides whether a cursor
 /// exists, which prevents the "empty final page" that afflicts naive pagination.
 fn page_of(mut items: Vec<BookSummary>, limit: u32) -> Page<BookSummary> {
+    let has_more = items.len() > limit as usize;
+    if has_more {
+        items.truncate(limit as usize);
+    }
+    let next_cursor = if has_more {
+        items.last().and_then(|book| {
+            BookId::new(book.id)
+                .ok()
+                .map(|id| Cursor::for_book(book.sort_title.clone(), id).encode())
+        })
+    } else {
+        None
+    };
+    Page { items, next_cursor }
+}
+
+fn page_of_admin(mut items: Vec<AdminBookSummary>, limit: u32) -> Page<AdminBookSummary> {
     let has_more = items.len() > limit as usize;
     if has_more {
         items.truncate(limit as usize);
@@ -200,6 +281,30 @@ pub fn catalogue_page(
         }
     };
     Ok(page_of(items, limit))
+}
+
+pub fn admin_books_page(
+    conn: &Connection,
+    cursor: Option<&Cursor>,
+    limit: u32,
+) -> Result<Page<AdminBookSummary>, DbError> {
+    let fetch = i64::from(limit) + 1;
+    let mut stmt = if cursor.is_some() {
+        conn.prepare_cached(SQL_ADMIN_BOOKS_NEXT)?
+    } else {
+        conn.prepare_cached(SQL_ADMIN_BOOKS_FIRST)?
+    };
+    let items = match cursor {
+        Some(c) => {
+            let bound: &[&dyn ToSql] = &[&c.sort_title, &c.id, &fetch];
+            collect_admin(&mut stmt, bound)?
+        }
+        None => {
+            let bound: &[&dyn ToSql] = &[&fetch];
+            collect_admin(&mut stmt, bound)?
+        }
+    };
+    Ok(page_of_admin(items, limit))
 }
 
 pub fn search_page(
@@ -276,6 +381,40 @@ pub fn category_books(
         }
     };
     Ok(page_of(items, limit))
+}
+
+pub fn admin_book_detail(
+    conn: &Connection,
+    id: BookId,
+) -> Result<Option<AdminBookDetail>, DbError> {
+    let mut stmt = conn.prepare_cached(SQL_ADMIN_BOOK_DETAIL)?;
+    let detail = stmt
+        .query_row(params![id.get()], |row| {
+            Ok(AdminBookDetail {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                sort_title: row.get(2)?,
+                subtitle: row.get(3)?,
+                description: row.get(4)?,
+                language: row.get(5)?,
+                page_count: row.get(6)?,
+                cover_key: row.get(7)?,
+                state: row.get(8)?,
+                published_at: row.get(9)?,
+                created_at: row.get(10)?,
+                updated_at: row.get(11)?,
+                authors: Vec::new(),
+                categories: Vec::new(),
+            })
+        })
+        .optional()?;
+
+    let Some(mut detail) = detail else {
+        return Ok(None);
+    };
+    detail.authors = authors_for(conn, id)?;
+    detail.categories = categories_for(conn, id)?;
+    Ok(Some(detail))
 }
 
 pub fn book_detail(conn: &Connection, id: BookId) -> Result<Option<BookDetail>, DbError> {
@@ -706,7 +845,8 @@ pub fn requeue_running(conn: &mut Connection) -> Result<usize, DbError> {
 }
 
 /// Metadata changes from the admin surface. `None` means "leave unchanged"; a title also
-/// recomputes the keyset sort key, so pagination stays consistent.
+/// recomputes the keyset sort key, so pagination stays consistent. Author and category
+/// lists replace the current relations when present.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct MetadataPatch {
     pub title: Option<String>,
@@ -714,6 +854,8 @@ pub struct MetadataPatch {
     pub description: Option<String>,
     pub language: Option<String>,
     pub page_count: Option<i64>,
+    pub authors: Option<Vec<String>>,
+    pub categories: Option<Vec<CategoryInput>>,
 }
 
 pub fn update_metadata(
@@ -732,7 +874,7 @@ pub fn update_metadata(
              language   = COALESCE(?6, language),
              page_count = COALESCE(?7, page_count),
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-          WHERE id = ?1 AND state != 'published'",
+          WHERE id = ?1",
         params![
             id.get(),
             patch.title,
@@ -746,6 +888,30 @@ pub fn update_metadata(
     if changed != 1 {
         return Err(DbError::NotFound(id.get()));
     }
+
+    if let Some(authors) = &patch.authors {
+        tx.execute("DELETE FROM book_authors WHERE book_id = ?1", [id.get()])?;
+        for (position, name) in authors.iter().enumerate() {
+            let author_id = ensure_author(&tx, name)?;
+            let position = i64::try_from(position).unwrap_or(i64::MAX);
+            tx.execute(
+                "INSERT OR IGNORE INTO book_authors (book_id, author_id, position) VALUES (?1, ?2, ?3)",
+                params![id.get(), author_id, position],
+            )?;
+        }
+    }
+
+    if let Some(categories) = &patch.categories {
+        tx.execute("DELETE FROM book_categories WHERE book_id = ?1", [id.get()])?;
+        for category in categories {
+            let category_id = ensure_category(&tx, &category.slug, &category.name)?;
+            tx.execute(
+                "INSERT OR IGNORE INTO book_categories (book_id, category_id) VALUES (?1, ?2)",
+                params![id.get(), category_id],
+            )?;
+        }
+    }
+
     tx.execute(
         "INSERT INTO audit_log (at, actor, action, book_id, detail)
          VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'), 'admin', 'update_metadata', ?1, NULL)",

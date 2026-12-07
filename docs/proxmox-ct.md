@@ -54,7 +54,7 @@ Git is only needed on the build host; the CT receives a tarball, not a checkout.
 Proxmox host (or another Debian build machine), install Git and clone the repository:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
+apt-get update && apt-get install -y git
 git clone https://github.com/dysshanks/lectern.git
 cd lectern
 ```
