@@ -22,19 +22,19 @@ RUN apt-get update \
 
 WORKDIR /srv/lectern
 COPY --from=build /src/target/release/lectern /usr/local/bin/lectern
-COPY --from=web /src/web /srv/lectern/web
+COPY --from=web /src/web /usr/local/share/lectern/web
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
     && mkdir -p /srv/lectern/db /srv/lectern/staging /srv/lectern/quarantine \
        /srv/lectern/published /srv/lectern/covers /srv/lectern/thumbnails \
        /srv/lectern/temporary /srv/lectern/manifests \
-    && chown -R lectern:lectern /srv/lectern
+    && chown -R lectern:lectern /srv/lectern /usr/local/share/lectern
 
 USER lectern
 ENV LECTERN_BIND=0.0.0.0:8080 \
     LECTERN_DB=/srv/lectern/db/lectern.sqlite \
     LECTERN_STORAGE_ROOT=/srv/lectern \
-    LECTERN_STATIC_DIR=/srv/lectern/web/dist \
+    LECTERN_STATIC_DIR=/usr/local/share/lectern/web/dist \
     LECTERN_MAX_UPLOAD_BYTES=209715200
 
 EXPOSE 8080
