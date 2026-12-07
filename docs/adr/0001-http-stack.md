@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 phase: 0
 updated: 2026-12-07
-evidence: none
+evidence: docs/architecture.md
 ---
 
 # ADR-0001 — HTTP stack: Axum on Hyper/Tower vs a minimal Hyper service
 
-**Status:** proposed
+**Status:** accepted (2026-12-07) — transfer-path measurement deferred to Phase 6
 **Requirement IDs:** N-1, N-10, S-8, N-9, C-3
 
 ## Context
@@ -46,8 +46,17 @@ Record: `docs/benchmarks/results/BENCH-http-001.md`.
 
 ## Decision
 
-TBD — fill after the benchmark. Working assumption from the specification: Axum, because
-`tower-http` and the extractor model remove code we would otherwise own and review.
+**Accepted: Axum 0.8.9 on Hyper/Tower.**
+
+The implemented router is six routes plus a static fallback; `tower-http` supplies
+`ServeDir` and `TraceLayer`, and the concurrency limit is 40 lines of `from_fn` middleware
+(`crates/lectern-api/src/limits.rs`). A raw Hyper service would reimplement exactly those
+pieces and then own their edge cases.
+
+No speed advantage is claimed. Routing cost is microseconds against a workload whose cost
+is a 50–200 MB transfer, so the deciding factor is how much untested code we avoid. The
+throughput comparison that could overturn this belongs to Phase 6, where a PDF path exists
+to measure; it is a revisit trigger, listed below.
 
 ## Consequences
 

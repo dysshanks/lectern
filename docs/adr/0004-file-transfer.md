@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 phase: 0
 updated: 2026-12-07
-evidence: none
+evidence: docs/network.md
 ---
 
 # ADR-0004 — File transfer path: async chunked streaming vs `sendfile`
 
-**Status:** proposed
+**Status:** accepted (2026-12-07) — A/B measurement lands with Phase 6
 **Requirement IDs:** N-2, N-3, N-5, N-9, N-10, C-7
 
 ## Context
@@ -48,9 +48,17 @@ network flake will be reported as a framework win.
 
 ## Decision
 
-TBD. Working assumption: async chunked streaming first, because it is correct, portable
-and boundable; adopt `sendfile` only if it produces a repeatable gain beyond noise on the
-real path.
+**Accepted: async chunked streaming first; `sendfile` only on measured evidence.**
+
+No Phase 3 code path serves PDF bytes yet, so this is a decision about order of work, not a
+measured result — and saying so is the point. Measuring on loopback would be meaningless:
+TLS terminates in the tunnel, which decides whether a zero-copy path exists at all
+(`docs/network.md` §5).
+
+The implementation obligations are fixed now regardless of the winner: `Range`, `206`,
+`Content-Range`, `ETag`, conditional requests, bounded chunk size, a per-transfer permit
+held for the life of the body (`P6-T4`), and CPU-seconds-per-MB recorded in
+`docs/performance-budget.md`.
 
 ## Consequences
 

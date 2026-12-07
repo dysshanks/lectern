@@ -14,6 +14,19 @@ reports.
 
 Legend: `→` deliverable, `⊘` blocked by, `✔` gate condition.
 
+## Progress (2026-12-07)
+
+| Phase | State | Evidence |
+| --- | --- | --- |
+| 0 | implemented, gate proposed | `docs/gates/phase-0.md`; ADRs 0001–0005 accepted, three with deferred A/B measurement and explicit revisit triggers |
+| 1 | artefacts complete, host execution not run | `docs/gates/phase-1.md`; unit, nftables and runbook written, nothing installed |
+| 2 | implemented and verified | `docs/gates/phase-2.md`; 31 tests, clippy clean, smoke test, SIGTERM drain |
+| 3 | implemented and verified | `docs/gates/phase-3.md`; plans captured, keyset benchmark, WAL and publication tests |
+| 4 | not started | Phase 4 is where the Lean project begins |
+
+The phase order was waived once, at the user's instruction, to implement through Phase 3
+before the Phase 0 gate was signed. Gate records state that explicitly.
+
 ---
 
 ## Phase 0 — Research and architecture decisions
@@ -39,10 +52,12 @@ production code. Spikes are allowed and must be deleted or left under
 | P0-T13 | Reproducible baseline harness plan: what is measured first, on what hardware, with what controls. | `docs/performance-budget.md` §baseline | P0-T12 |
 | P0-T14 | Inspect Proxmox storage backend and record available disks, filesystem, alignment and snapshot capability. | `docs/storage.md` §host | — |
 | P0-T15 | Research the actual public entry path (Tailscale Funnel limits, TLS termination point) and record measured expectations. | `docs/network.md` | — |
+| P0-T16 | Establish the lint gate: `clippy.toml`, `tools/policy-lint`, `docs/lint-policy.md`, self-test fixtures. Add rules as crates land. | `docs/lint-policy.md` | — |
 
 ✔ **Gate 0:** ADR-0001…0005 all `accepted` with linked evidence; `performance-budget.md`
 contains numbers with justification; no requirement in `docs/requirements.md` left as
-`open` without an owning phase; `docs/spikes/` contains no code that ships.
+`open` without an owning phase; `docs/spikes/` contains no code that ships;
+`scripts/lint.sh` exits 0 and `scripts/lint-selftest.sh` proves every rule fires.
 
 ---
 
@@ -75,10 +90,12 @@ and tunnel return without manual steps; drill recorded.
 | P2-T5 | Graceful shutdown: stop accepting, drain in-flight, bounded deadline (`O-5`). | integration test |
 | P2-T6 | Concurrency limit layer per request class with predictable rejection (`S-8`, `N-10`). | `docs/architecture.md` §limits |
 | P2-T7 | Panic and error containment: no request can take down the process. | fuzz-lite test |
+| P2-T8 | Wire the gate into tests: `tests/policy.rs` runs policy-lint over the workspace, and the `clippy.toml` entries are verified against real crates. | `tests/policy.rs`, CI |
 
 ✔ **Gate 2:** `cargo test`/`clippy`/`deny` clean; shutdown drains under load; limits
 reject with a documented status instead of queueing unboundedly; no `unsafe` in the
-workspace.
+workspace; policy lints run inside `cargo test`, so a shortcut fails the test suite
+and not only the CI script.
 
 ---
 

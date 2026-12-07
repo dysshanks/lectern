@@ -1,0 +1,36 @@
+#!/usr/sbin/nft -f
+#
+# Public surface for the Lectern VM.
+#
+# There is no public HTTP port here on purpose: the HTTP listener binds to 127.0.0.1 and
+# Tailscale Funnel terminates TLS and forwards from the tailnet. If a rule allowing 80/443
+# ever appears in this file, the deployment has drifted from docs/deployment.md §access.
+#
+# Apply: nft -f /etc/nftables.d/lectern.nft
+
+table inet lectern {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        ct state established,related accept
+        iif lo accept
+
+        ip protocol icmp accept
+        ip6 nexthdr ipv6-icmp accept
+
+        # Tailscale transport.
+        udp dport 41641 accept
+
+        # Administration: SSH and the admin HTTP surface over the tailnet only.
+        iifname "tailscale0" tcp dport 22 accept
+        iifname "tailscale0" tcp dport 8080 accept
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}

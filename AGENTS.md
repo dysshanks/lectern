@@ -36,6 +36,8 @@ require breaking one, stop and report — do not quietly reinterpret it.
    transmutes, no manual allocation, no custom allocator. If a dependency needs
    `unsafe`, it must be justified in an ADR-style note and pass audit — that is a
    reviewable decision, not a detail.
+   This is enforced mechanically, not by good intentions — see rule 11 and
+   [docs/lint-policy.md](docs/lint-policy.md).
 2. **No unmeasured performance claims.** "Faster" requires a record in
    `docs/benchmarks/results/` produced by the protocol in
    [docs/testing.md](docs/testing.md#5-benchmark-record-protocol). Theoretical
@@ -63,6 +65,13 @@ require breaking one, stop and report — do not quietly reinterpret it.
 10. **Scope discipline.** Do the phase you were assigned. Do not start the next
     phase's work, do not refactor unrelated code, do not add features that no
     requirement ID maps to.
+11. **The lint gate is the contract, enforced by the build.** Unsafe code, panics on
+    the request path, whole-file reads, unbounded spawns, `OFFSET` pagination, SQL
+    built with `format!`, intentional leaks and blocking calls in async code are not
+    review comments — they are `error[L0xx]` findings that fail `scripts/lint.sh` and
+    CI before any test runs. Every finding prints the rule ID, the reason it exists,
+    and the corrected pattern. `scripts/lint-selftest.sh` proves each rule still
+    fires; keep it green or the gate is theatre.
 
 ---
 
@@ -77,6 +86,7 @@ data (whose summary and interpretation must still be markdown).
 | Kind of output | Path | Created by |
 | --- | --- | --- |
 | Requirement changes | `docs/requirements.md` | any phase, via PR note |
+| Lint rules and their rationale | `docs/lint-policy.md` | Phase 0 |
 | Architecture | `docs/architecture.md` | Phase 2 |
 | Database design and query plans | `docs/database.md` | Phase 3 |
 | Formal methods | `docs/formal-verification.md` | Phase 4 |
@@ -135,6 +145,10 @@ cargo test --workspace
 # Safety and supply chain (from Phase 2)
 cargo deny check
 cargo audit
+
+# Policy lint gate (no dependencies; runs before any test)
+bash scripts/lint.sh
+bash scripts/lint-selftest.sh
 
 # Formal verification (from Phase 4)
 cd formal && lake build
@@ -212,6 +226,9 @@ blocked on a decision waits for that ADR; it does not guess and proceed.
 - Editing another phase's documents to "fix" them; open a note instead.
 - Any destructive git operation (`reset --hard`, `push --force`) or deployment
   without an explicit human instruction.
+- A `policy-allow:` comment without `reason=`, or used instead of fixing the cause.
+- Silencing the gate with `#[allow(...)]`, `#[ignore]`, a `clippy.toml` exclusion or
+  a directory skip.
 
 ---
 

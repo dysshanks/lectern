@@ -1,0 +1,34 @@
+# Clippy configuration — second line of defence.
+#
+# Authority order (see docs/lint-policy.md):
+#   1. deny-by-default compiler lints, declared per crate:
+#        [lints.rust]    unsafe_code = "forbid"
+#        [lints.clippy]  all = "deny", pedantic = "deny"
+#   2. this file: items banned outright, each with a reason the compiler prints
+#   3. tools/policy-lint: project rules clippy cannot express
+#
+# A `reason` is required. It is the message a developer sees at the exact line,
+# which is why it must say what to do instead, not merely "banned".
+
+disallowed-methods = [
+  { path = "std::fs::read", reason = "reads a whole file into memory; stream with tokio::fs::File and a byte limit instead (L006)", replacement = "tokio::fs::File::open + take(limit)" },
+  { path = "std::fs::read_to_string", reason = "unbounded read; for content use a stream, for small config read with a documented size cap (L006)", replacement = "tokio::fs::read_to_string or a bounded reader" },
+  { path = "std::mem::transmute", reason = "undefined behaviour risk; use from_le_bytes or TryFrom (L003)", replacement = "u32::from_le_bytes / TryFrom" },
+# std::process::Command::new is not listed: clippy cannot scope it to production code, and
+# tests legitimately invoke rustc and the linter. L010 enforces it with the scoped
+# policy-allow mechanism instead (reason= required, reviewed).
+  { path = "std::thread::sleep", reason = "blocks a runtime worker; use tokio::time::sleep (L013)", replacement = "tokio::time::sleep" },
+  { path = "std::thread::sleep", reason = "blocks a runtime worker; use tokio::time::sleep (L013)", replacement = "tokio::time::sleep" },
+]
+
+# println! / eprintln! are deliberately NOT listed here.
+#
+# Clippy cannot scope a disallowed macro to non-test code, but benchmarks and test
+# harnesses legitimately print their results. A global ban would force `#[allow(...)]`
+# into every bench, which is exactly the silencing this project forbids. The rule is
+# enforced instead by policy-lint's L012, which is scoped to production code.
+# Same reasoning for std::fs::read in benches: the scoped rule wins over the blunt one.
+
+# Note: these entries are inert until the first crate exists (Phase 2) and are
+# verified then. Any path clippy rejects must be removed or corrected in the same
+# change — a config that silently matches nothing is worse than no config.

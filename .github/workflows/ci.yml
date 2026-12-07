@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    name: lint gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # Proves the linter itself still works before trusting it.
+      - name: lint self-test
+        run: bash scripts/lint-selftest.sh
+
+      # Policy lints always run; fmt/clippy/lean run when those trees exist.
+      - name: lint gate
+        run: bash scripts/lint.sh
+
+  tools:
+    name: linter builds without dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: build policy-lint
+        run: |
+          mkdir -p tools/.build
+          rustc --edition 2021 -O tools/policy-lint/main.rs -o tools/.build/policy-lint
+          tools/.build/policy-lint --list

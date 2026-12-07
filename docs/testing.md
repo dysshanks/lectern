@@ -15,6 +15,7 @@ replaces another:
 | Unit | `cargo test` | Does this function do what its contract says? |
 | Property | `proptest` | Does it hold for inputs nobody wrote by hand? |
 | Formal | Lean 4 | Is the algorithm correct under stated assumptions? |
+| Policy lint | `policy-lint`, `clippy` | Is this a banned shortcut, and does the message say why? |
 | Fuzz | `cargo-fuzz` | Does hostile input break it? |
 | Load / benchmark | k6, `criterion` | What does it actually cost on this hardware? |
 
@@ -203,11 +204,34 @@ throughput through Tailscale Funnel before any conclusion about the server is dr
 
 ---
 
-## 8. What "passing" means
+## 8. Policy lints are tests
+
+A banned shortcut is not a review preference. `docs/lint-policy.md` defines rules with
+IDs, each printing its reason and a corrected example; `scripts/lint.sh` fails the build
+on any finding, and Phase 2 adds `tests/policy.rs` so the same gate runs inside
+`cargo test`.
+
+Three lines, in order of authority: deny-by-default compiler lints, `clippy.toml`
+`disallowed-*` entries with a `reason`, then `tools/policy-lint` for project rules the
+compiler cannot express (L001–L013: unsafe, panics on the request path, whole-file
+reads, unbounded spawns, `OFFSET`, SQL by `format!`, process spawning, leaks, stdout
+logging, blocking calls on async workers).
+
+Rules for the gate itself:
+
+- No warning tier. Every finding fails.
+- An exception requires `// policy-allow: LNNN reason="..."`; a suppression without a
+  reason is its own error, so exceptions stay visible and reviewed.
+- `scripts/lint-selftest.sh` asserts that every declared rule still fires on a bad
+  fixture and that the good fixture passes. A linter whose rules silently stop
+  matching is worse than none, because it is believed.
+
+## 9. What "passing" means
 
 - Unit/property/conformance: zero failures, no skipped tests without a linked issue.
 - Lean: builds, no unapproved `sorry`.
 - Fuzz: no new crashes in the time-box; corpus clean.
 - Load: meets the numeric budget in `docs/performance-budget.md`, error rate near
   zero, and no resource grows without bound during the run.
+- Policy lint: zero findings, self-test green, no undocumented suppressions.
 - Any check that could not run is reported as **not run**, never as passing.

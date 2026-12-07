@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 phase: 0
 updated: 2026-12-07
-evidence: none
+evidence: docs/formal-verification.md
 ---
 
 # ADR-0005 — Lean 4 verification scope
 
-**Status:** proposed
+**Status:** accepted (2026-12-07)
 **Requirement IDs:** V-1, V-2, V-3, V-7
 
 ## Context
@@ -43,9 +43,18 @@ Outcome recorded here with the pilot proof's size and build time.
 
 ## Decision
 
-TBD. Working assumption: targeted proofs for pagination, index/search equivalence, cache
-capacity, storage/publication invariants, plus comparison-count bounds under a stated
-cost model — with conformance vectors as the bridge to Rust.
+**Accepted: targeted proofs plus conformance vectors.**
+
+Scope: pagination invariants (no duplicates, no gaps, bounded page, terminating cursor),
+index/search equivalence, cache capacity, storage/publication state invariants, and
+comparison-count bounds under an explicit cost model. Non-goals are listed in
+`docs/formal-verification.md`: no refinement proof of the Rust implementation, no
+wall-clock claims, no proofs about dependencies.
+
+The Rust side is already shaped for the bridge: query functions are pure over a
+connection, the cursor codec round-trips and is tested, and pagination is a total function
+over an ordered snapshot. Phase 4 builds the pilot (`Cache/Capacity`, `Pagination/bounded`)
+first and measures the cost in engineering time before committing to the full target set.
 
 ## Consequences
 

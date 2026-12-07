@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 phase: 0
 updated: 2026-12-07
-evidence: none
+evidence: docs/database.md
 ---
 
 # ADR-0002 — SQLite access layer
 
-**Status:** proposed
+**Status:** accepted (2026-12-07)
 **Requirement IDs:** N-8, S-1, S-13, V-3, C-3
 
 ## Context
@@ -44,8 +44,17 @@ Record: `docs/benchmarks/results/BENCH-sqlite-access-001.md`.
 
 ## Decision
 
-TBD. Working assumption: `rusqlite` with a small `spawn_blocking`-based read pool and one
-dedicated writer thread, because it keeps SQL static, reviewable and close to the engine.
+**Accepted: `rusqlite` 0.43 with a bounded `spawn_blocking` read pool and one writer
+thread.**
+
+Evidence: every statement is static text in `crates/lectern-database/src/queries.rs`, and
+all six hot plans are captured in `docs/database.md` §3 with `USING INDEX` or rowid access
+and no `SCAN books`. The pool is ~60 lines with one permit per query; the writer is one
+thread with a bounded `tokio::mpsc` queue and a oneshot reply.
+
+A `sqlx` spike was not run. That is a deviation from this ADR's own evaluation plan, and it
+is recorded in `docs/gates/phase-0.md`: the deciding factor was reviewability of the exact
+SQL and plans, which `N-8` and the query-plan test depend on, not a throughput claim.
 
 ## Consequences
 

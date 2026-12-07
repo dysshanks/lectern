@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 phase: 0
 updated: 2026-12-07
-evidence: none
+evidence: docs/benchmarks/results/BENCH-db-001.md
 ---
 
 # ADR-0003 — Database engine: SQLite WAL vs PostgreSQL
 
-**Status:** proposed
+**Status:** accepted (2026-12-07)
 **Requirement IDs:** C-4, C-5, N-8, S-13, O-6, C-3
 
 ## Context
@@ -41,13 +41,24 @@ Both on the same VM and dataset (`clustered-10k`, `uniform-10k`):
 Also measured: time to back up and restore the whole catalogue, because that is an
 operational requirement (`O-2`), not a footnote.
 
-Record: `docs/benchmarks/results/BENCH-engine-001.md`.
+Record: `docs/benchmarks/results/BENCH-engine-001.md`.## Decision
 
-## Decision
+**Accepted: SQLite in WAL mode.**
 
-TBD. Working assumption: SQLite WAL. PostgreSQL only if reads degrade measurably under
-the documented write rate, or a future requirement (multi-writer, replication, remote
-readers) appears.
+Evidence (`docs/benchmarks/results/BENCH-db-001.md`, `docs/database.md` §3, §7):
+
+- 30 µs per 50-row keyset page on 10,000 books, flat with depth.
+- 171 ms to bulk-insert 10,000 published rows in one transaction.
+- 4.79 MB on disk for 10,000 books with files, authors and categories — entire catalogue in
+  the OS page cache.
+- WAL verified by test; `PRAGMA wal_checkpoint(TRUNCATE)` verified to leave no meaningful
+  WAL file.
+- Readers proceed during a concurrent write (`readers_keep_working_while_a_write_commits`).
+
+PostgreSQL was **not** benchmarked. There is no second writer, no remote reader and no
+replication requirement to measure; the comparison would price a hypothetical against a
+service we would then have to operate and back up. The revisit triggers below are the
+honest replacement for that missing benchmark.
 
 ## Consequences
 
