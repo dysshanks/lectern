@@ -50,11 +50,21 @@ pct exec 100 -- sh -c 'cat /etc/os-release | head -2; systemctl is-system-runnin
 
 ## 2. Host: build the artefacts
 
-Build on the Proxmox host or a workstation with the repository checked out. Do not install
-a Rust/Node toolchain inside production.
+Git is only needed on the build host; the CT receives a tarball, not a checkout. On the
+Proxmox host (or another Debian build machine), install Git and clone the repository:
 
 ```bash
-cd /path/to/lectern
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/dysshanks/lectern.git
+cd lectern
+```
+
+On a macOS or Windows build host, install Git first (`xcode-select --install` or
+[Git for Windows](https://git-scm.com/download/win)); the clone command is the same.
+
+Do not install a Rust/Node toolchain inside production.
+
+```bash
 cargo build --release -p lectern-cli
 bash scripts/build-web.sh          # requires tools/.tooling/tsc5 (see docs/frontend.md)
 
@@ -250,7 +260,9 @@ Restore procedure, verification rules and what remains unproven: `docs/backup-re
 ## 10. Updates
 
 ```bash
-# on the build host
+# on the build host, in the repository checkout
+cd /path/to/lectern
+git pull --ff-only
 cargo build --release -p lectern-cli
 bash scripts/build-web.sh
 tar -C web -czf /tmp/web-new.tgz .

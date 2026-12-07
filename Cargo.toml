@@ -14,7 +14,8 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-rust-version = "1.82"
+# MSRV: `slice::as_chunks` (crates/lectern-core/src/cursor.rs) stabilized in 1.88.
+rust-version = "1.88"
 
 [workspace.dependencies]
 lectern-core = { path = "crates/lectern-core" }

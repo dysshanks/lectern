@@ -15,6 +15,10 @@ Container and NixOS alternatives are documented in [setup.md](setup.md); the Pro
 path is [proxmox-ct.md](proxmox-ct.md). The Dockerfile, Compose file, flake and
 `scripts/install.sh` are written but have not been built/evaluated/run on a real host here.
 
+All commands below assume a checkout of
+<https://github.com/dysshanks/lectern.git>; install Git and clone it first, as shown in
+[setup.md §0](setup.md).
+
 ## 1. VM specification
 
 | Setting | Value |

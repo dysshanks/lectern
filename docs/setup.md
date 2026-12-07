@@ -23,6 +23,29 @@ installs packages, the service user, storage layout, binary, web assets, both un
 daily verified backup timer and (optionally) Tailscale/Funnel. It is idempotent and never
 overwrites an existing credential file.
 
+## 0. Get the source (all paths)
+
+Install Git, then clone the repository and stay at its root for the commands below:
+
+```bash
+# Debian / Ubuntu / Proxmox
+sudo apt-get update && sudo apt-get install -y git
+
+git clone https://github.com/dysshanks/lectern.git
+cd lectern
+
+# verify
+git --version
+git remote -v
+```
+
+macOS: `xcode-select --install` installs Git with the command-line tools, or use
+`brew install git`. Windows: install [Git for Windows](https://git-scm.com/download/win)
+and run the commands from Git Bash. An existing checkout works too: `cd /path/to/lectern`.
+
+Source builds need Rust 1.88 or newer. The Docker path builds inside its image, and the Nix
+path provides the toolchain through its dev shell.
+
 ## 1. Docker Compose
 
 ### 1.1 Install Docker (once)

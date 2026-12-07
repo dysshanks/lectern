@@ -22,6 +22,21 @@ record states its own gaps; per-requirement status is in
 
 ## Quick start (development)
 
+Install Git and Rust stable (1.88+), then clone the repository:
+
+```bash
+# Debian/Ubuntu — skip if `git --version` already works
+sudo apt-get update && sudo apt-get install -y git
+
+git clone https://github.com/dysshanks/lectern.git
+cd lectern
+```
+
+macOS: `xcode-select --install` (or `brew install git`). Windows: install
+[Git for Windows](https://git-scm.com/download/win) and use Git Bash. All remaining
+commands run from the repository root; full prerequisites are in
+[docs/setup.md](docs/setup.md) §0.
+
 ```bash
 cargo test --workspace                 # 59 tests
 cargo clippy --workspace --all-targets -- -D warnings

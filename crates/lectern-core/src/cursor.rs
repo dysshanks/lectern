@@ -82,15 +82,16 @@ fn to_hex(bytes: &[u8]) -> String {
 }
 
 fn from_hex(raw: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(raw.len() / 2);
-    let mut nibbles = raw.as_bytes().chunks_exact(2);
-    for pair in &mut nibbles {
+    let (pairs, remainder) = raw.as_bytes().as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+
+    let mut out = Vec::with_capacity(pairs.len());
+    for pair in pairs {
         let hi = (pair[0] as char).to_digit(16)?;
         let lo = (pair[1] as char).to_digit(16)?;
         out.push(u8::try_from(hi * 16 + lo).ok()?);
-    }
-    if !nibbles.remainder().is_empty() {
-        return None;
     }
     Some(out)
 }
